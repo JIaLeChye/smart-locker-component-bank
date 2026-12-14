@@ -1,19 +1,10 @@
 """The portable staff command channel: queue -> deliver on status -> acknowledge."""
-from uuid import uuid4
-
 import pytest
 
 from app.extensions import db
 from app.models import AuditEvent, Locker, LockerCommand, User
 from tests.test_phase2 import csrf, signed
-from tests.test_phase3 import post, rig
-
-
-def device_status(client, **extra):
-    payload = dict(boot=False, fault=False, halted=False,
-                   doors={'L01': 'CLOSED', 'L02': 'UNKNOWN', 'L03': 'UNKNOWN', 'L04': 'UNKNOWN'})
-    payload.update(extra)
-    return post(client, 'status', **payload)
+from tests.test_phase3 import device_status, rig
 
 
 def staff_token(client):

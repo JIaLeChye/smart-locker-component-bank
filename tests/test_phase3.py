@@ -54,6 +54,14 @@ def load(client):
     assert event(client, session, 'CLOSED').status_code == 200
 
 
+def device_status(client, **extra):
+    """Status heartbeat with all bays closed unless overridden (e.g. fault=True)."""
+    payload = dict(boot=False, fault=False, halted=False,
+                   doors={'L01': 'CLOSED', 'L02': 'UNKNOWN', 'L03': 'UNKNOWN', 'L04': 'UNKNOWN'})
+    payload.update(extra)
+    return post(client, 'status', **payload)
+
+
 def test_full_cycle_replay_and_loan(app, rig):
     client, order, component, _, assignment = rig
     assert scan(client, 'DEADBEEF')['decision'] == 'DENY'

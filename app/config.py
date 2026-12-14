@@ -22,6 +22,11 @@ def _missing_or_placeholder(value):
     )
 
 
+def _rate_limit(value):
+    """AUTH_RATE_LIMIT accepts the historical '10/minute' form or a plain count."""
+    return int(str(value).strip().split("/", 1)[0])
+
+
 def validate_configuration(config):
     if config["APP_ENV"] not in ("development", "production"):
         raise RuntimeError("APP_ENV must be development or production")
@@ -132,4 +137,12 @@ def configuration():
         "ENABLE_DEMO_SEED": os.getenv("ENABLE_DEMO_SEED", "false").lower() == "true",
         "ENABLE_TEST_LECTURER": os.getenv("ENABLE_TEST_LECTURER", "false").lower() == "true",
         "TEST_LECTURER_EMAIL": os.getenv("TEST_LECTURER_EMAIL", "").strip().lower(),
+        "APP_BASE_URL": os.getenv("APP_BASE_URL", "http://localhost:5000"),
+        "VERIFICATION_TOKEN_SECONDS": int(os.getenv("VERIFICATION_TOKEN_SECONDS", "3600")),
+        "VERIFICATION_RESEND_SECONDS": int(os.getenv("VERIFICATION_RESEND_SECONDS", "60")),
+        "AUTH_RATE_LIMIT": _rate_limit(os.getenv("AUTH_RATE_LIMIT", "10/minute")),
+        "SMTP_TIMEOUT_SECONDS": int(os.getenv("SMTP_TIMEOUT_SECONDS", "5")),
+        "EMAIL_MAX_ATTEMPTS": int(os.getenv("EMAIL_MAX_ATTEMPTS", "5")),
+        "EMAIL_LEASE_SECONDS": int(os.getenv("EMAIL_LEASE_SECONDS", "60")),
+        "EMAIL_RETRY_SECONDS": int(os.getenv("EMAIL_RETRY_SECONDS", "60")),
     }

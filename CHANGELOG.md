@@ -20,6 +20,8 @@ version; every release is tagged `v<version>` in git.
 - New tests for the command channel, denial reasons, weight toggle, account page, eligible policy, proxy handling and version metadata (232 tests in total).
 
 ### Changed
+- Configuration is centralised in `app/config.py`: `APP_BASE_URL`, `VERIFICATION_*`, `AUTH_RATE_LIMIT`, `SMTP_TIMEOUT_SECONDS` and the `EMAIL_*` timing keys no longer read `os.getenv` ad hoc from routes/services. `AUTH_RATE_LIMIT` is now an integer count (the historical `10/minute` form is still accepted).
+- Shared `utc()` helper de-duplicated (hardware now imports the `presence` version); duplicated test helpers (`csrf`, `device_status`) consolidated.
 - `ProxyFix` is enabled only with `TRUST_PROXY_HEADERS=true`, keeping the login rate limit per client behind a reverse proxy.
 - Multi-stage `Dockerfile`: the runtime image no longer ships pytest or pdfplumber; compose gains a profile-gated `test` service; Mailpit data is persisted in a volume; pip cache mount.
 - Dependencies are pinned through `requirements*.in` -> `pip-compile` lock files.

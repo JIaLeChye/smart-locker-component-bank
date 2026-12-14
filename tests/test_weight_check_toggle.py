@@ -5,6 +5,7 @@ import pytest
 
 from app.extensions import db
 from app.models import AuditEvent, Locker, LockerState, Role, User, now
+from tests.test_phase2 import csrf
 
 
 @pytest.fixture
@@ -22,24 +23,18 @@ def staff(app):
         yield client, user, locker
 
 
-def csrf(client):
-    page = client.get('/staff?tab=lockers')
-    import re
-    token = re.search(r'name="csrf_token" value="([^"]+)"', page.text)
-    assert token, 'staff locker page did not render a csrf token'
-    return token.group(1)
-
-
 def test_toggle_flips_the_bay_and_audits(staff):
     client, user, locker = staff
     assert locker.weight_check_enabled is True
 
-    assert client.post(f'/staff/lockers/{locker.id}/weight-check', data={'csrf_token': csrf(client)}).status_code == 302
+    assert client.post(f'/staff/lockers/{locker.id}/weight-check',
+                       data={'csrf_token': csrf(client, '/staff?tab=lockers')}).status_code == 302
     db.session.refresh(locker)
     assert locker.weight_check_enabled is False
     assert db.session.query(AuditEvent).filter_by(action='WEIGHT_CHECK_TOGGLED').count() == 1
 
-    assert client.post(f'/staff/lockers/{locker.id}/weight-check', data={'csrf_token': csrf(client)}).status_code == 302
+    assert client.post(f'/staff/lockers/{locker.id}/weight-check',
+                       data={'csrf_token': csrf(client, '/staff?tab=lockers')}).status_code == 302
     db.session.refresh(locker)
     assert locker.weight_check_enabled is True
 
@@ -49,8 +44,6 @@ def test_status_report_carries_the_switch(staff, app):
     locker.weight_check_enabled = False
     db.session.commit()
 
-    from app import create_app
-    from app.extensions import db as _db
     device = app.test_client()
     response = device.post('/api/esp32/status', headers={'X-API-Key': app.config['ESP32_API_KEY']},
                            json=dict(event_id=str(uuid4()), device_id='FTKEK-ESP32-01', boot=False,

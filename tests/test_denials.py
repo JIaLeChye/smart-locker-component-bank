@@ -1,12 +1,5 @@
 """Deny replies must tell the person at the locker what to do next."""
-from tests.test_phase3 import post, rig, scan
-
-
-def device_status(client, **extra):
-    payload = dict(boot=False, fault=False, halted=False,
-                   doors={'L01': 'CLOSED', 'L02': 'UNKNOWN', 'L03': 'UNKNOWN', 'L04': 'UNKNOWN'})
-    payload.update(extra)
-    return post(client, 'status', **payload)
+from tests.test_phase3 import device_status, rig, scan
 
 
 def test_unknown_card_tells_the_user_what_to_do(rig):

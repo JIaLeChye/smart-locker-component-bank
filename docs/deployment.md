@@ -91,7 +91,7 @@ Variables are grouped into what you **must configure** and what you can normally
 | `EMAIL_DISPATCHER_ENABLED` | `true` | Runs the background email outbox dispatcher inside the web container. |
 | `VERIFICATION_TOKEN_SECONDS` | `3600` | Lifetime (seconds) of email verification tokens (default: 1 hour). |
 | `VERIFICATION_RESEND_SECONDS` | `60` | Cooldown (seconds) before a user can request another verification email. |
-| `AUTH_RATE_LIMIT` | `10/minute` | Rate limit applied to authentication endpoints. |
+| `AUTH_RATE_LIMIT` | `10/minute` | Attempts per 60-second window on authentication endpoints. Accepts the historical `N/minute` form or a plain count (`10`). |
 
 #### C. ESP32 Hardware and Scheduler Settings
 

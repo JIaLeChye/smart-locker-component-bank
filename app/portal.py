@@ -1,5 +1,4 @@
 import hashlib
-import os
 import secrets
 import time
 from pathlib import Path
@@ -1122,9 +1121,6 @@ def init_portal(app):
                                                  RequestStatus.LOADING_IN_PROGRESS))))
         return dict(logos=logos, pending_count=pending, packing_count=packing)
 
-    for key, default in [('VERIFICATION_TOKEN_SECONDS', '3600'), ('VERIFICATION_RESEND_SECONDS', '60'), ('APP_BASE_URL', 'http://localhost:5000')]:
-        app.config.setdefault(key, os.getenv(key, default))
-
     @app.before_request
     def checkout_body_limit():
         if request.endpoint == 'portal.submit':
@@ -1151,7 +1147,7 @@ def init_portal(app):
                 bucket = attempts[key]
                 while bucket and bucket[0] < clock - 60:
                     bucket.popleft()
-                if len(bucket) >= int(os.getenv('AUTH_RATE_LIMIT', '10/minute').split('/')[0]):
+                if len(bucket) >= int(current_app.config['AUTH_RATE_LIMIT']):
                     abort(429)
                 bucket.append(clock)
                 if len(attempts) > 10000:

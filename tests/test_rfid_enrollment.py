@@ -5,7 +5,7 @@ import pytest
 
 from app.extensions import db
 from app.models import (AccessSession, AuditEvent, DevicePresence, InventoryMovement, Locker,
-                        RFIDEnrollmentSession, Role, User, now)
+                        RFIDEnrollmentSession, Role, User)
 from app.services.presence import utc
 from tests.test_locker_operations import status
 from tests.test_phase2 import csrf, signed

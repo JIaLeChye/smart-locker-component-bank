@@ -1,14 +1,11 @@
 """Hardware transactions. Lock order: components, request, locker, assignment, sessions."""
-from datetime import timedelta, timezone
+from datetime import timedelta
 from flask import current_app
 from app.extensions import db
 from app.models import *
 from app.services.workflows import locked, movement, audit, record_borrowed_items
 from app.services.notifications import enqueue
-
-
-def utc(value):
-    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
+from app.services.presence import utc
 
 
 def context(assignment):
