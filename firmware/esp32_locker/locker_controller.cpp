@@ -897,7 +897,18 @@ void tick() {
     if (command == 'p') {
       Serial.printf("locker=%s unlocked=%d pending=%u fault=%d halted=%d\n", ACTIVE_LOCKER_ID, unlocked, journal.count, journal.fault, journal.halted);
       Serial.printf("fault_reason=%s\n", lastFault);
+      Serial.printf("wifi=%d ssid=%s ip=%s rssi=%d\n", static_cast<int>(WiFi.status()),
+          WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(), static_cast<int>(WiFi.RSSI()));
+      Serial.printf("bssid=%s channel=%d\n", WiFi.BSSIDstr().c_str(), static_cast<int>(WiFi.channel()));
       weight::print();
+    } else if (command == 'w') {
+      int found = WiFi.scanNetworks(false, true);
+      Serial.printf("scan=%d\n", found);
+      for (int i = 0; i < found; ++i) {
+        Serial.printf("  '%s' rssi=%d ch=%d bssid=%s%s\n", WiFi.SSID(i).c_str(), static_cast<int>(WiFi.RSSI(i)),
+            static_cast<int>(WiFi.channel(i)), WiFi.BSSIDstr(i).c_str(), WiFi.SSID(i).length() ? "" : " (hidden)");
+      }
+      WiFi.scanDelete();
     } else if (command == 'c' && switchReady && !unlocked && !journal.session[0]) weight::clear();
   }
   if (WiFi.status() != WL_CONNECTED && now - lastWifi >= WIFI_RECONNECT_MS) {
