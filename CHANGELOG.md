@@ -36,6 +36,7 @@ version; every release is tagged `v<version>` in git.
 - Stale scan text (`LOAD: L01 / Open then close`) stayed on the OLED after the door closed.
 - Mailpit messages now survive container restarts.
 - A test assumption that hard-coded the authorization window.
+- Test-suite flake: when the host clock steps backwards (Windows/WSL time sync), itsdangerous treats fresh CSRF and session-cookie timestamps as expired. The test app now skips those age checks only (signatures and session comparison still enforced) and `tests/test_clock_steps.py` covers the backward-step case deterministically.
 
 ## [1.0.0] - 2026-12-12
 
