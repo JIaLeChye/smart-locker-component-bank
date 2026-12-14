@@ -237,3 +237,6 @@ button:disabled,input:disabled,select:disabled,textarea:disabled,fieldset:disabl
   .auth-panel {order: -1}
   .auth-intro {padding: 20px}
 }
+.auth-email-hint {margin: 8px 0 4px; padding-inline-start: 1.15rem; font-size: .875rem; line-height: 1.55}
+.auth-email-hint li + li {margin-top: 4px}
+.auth-email-hint li::marker {color: var(--muted)}

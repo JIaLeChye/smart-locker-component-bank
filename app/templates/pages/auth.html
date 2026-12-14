@@ -39,7 +39,11 @@
   {% if view != 'verify' %}
     <label>{{ 'Account email' if view == 'resend' else 'Email' }}<input id="auth-email" name="email" type="email" autocomplete="username" value="{{ fields.get('email', '') }}"{% if view == 'register' or email_error %} aria-describedby="{{ 'auth-email-hint ' if view == 'register' }}{{ 'auth-email-error' if email_error }}"{% endif %}{% if email_error %} aria-invalid="true"{% endif %} required></label>
     {{ field_error('auth-email-error', ('Check that you entered your official email address.' if identity_error else form_error) if email_error) }}
-    {% if view == 'register' %}<p class="muted" id="auth-email-hint">Students: your matric number @student.utem.edu.my. Lecturers: your @utem.edu.my address. Staff accounts are created by component-bank staff.</p>{% endif %}
+    {% if view == 'register' %}<ul class="muted auth-email-hint" id="auth-email-hint">
+      <li><strong>Students</strong> — your matric number @student.utem.edu.my</li>
+      <li><strong>Lecturers</strong> — your @utem.edu.my address</li>
+      <li>Staff accounts are created by component-bank staff — no self-registration.</li>
+    </ul>{% endif %}
   {% endif %}
   {% if view in ['login', 'register'] %}
     <label>Password<input id="auth-password" name="password" type="password" autocomplete="{{ 'current-password' if view == 'login' else 'new-password' }}"{% if view == 'register' %} minlength="8" maxlength="256" aria-describedby="auth-password-hint{{ ' auth-password-error' if consent_error }}"{% endif %}{% if consent_error %} aria-invalid="true"{% endif %} required></label>
