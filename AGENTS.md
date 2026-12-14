@@ -121,4 +121,5 @@ Web-based electronic component request, lecturer approval, and RFID Smart Locker
 - CI: `.github/workflows/tests.yml` runs the SQLite suite, the PostgreSQL concurrency suite (with a `postgres:17-alpine` service) and a `runtime` image build that asserts `pytest` is absent.
 
 - Never commit `.env`, real credentials, or local database files. Keep `.env.example` synced with all config keys.
+- Versioning: the repository-root `VERSION` file is the single source of truth (shown in `/health` and the footer via `app/version.py`); keep `firmware/esp32_locker/version.h` in step. To cut a release bump both, add a `CHANGELOG.md` entry, commit, then `git tag -a v<version> -m "v<version>"`.
 

@@ -163,6 +163,25 @@ For detailed step-by-step instructions, see **[docs/deployment.md](docs/deployme
 
 ---
 
+## Versioning
+
+The repository-root [`VERSION`](VERSION) file is the single source of truth for the application version (currently `1.1.0`). `app/version.py` reads it, the page footer shows `v1.1.0`, and `GET /health` includes it:
+
+```json
+{"status": "ok", "database": "ready", "version": "1.1.0"}
+```
+
+To cut a release:
+
+1. Bump `VERSION` (semantic versioning: `MAJOR.MINOR.PATCH`).
+2. Add the matching `## [x.y.z] - YYYY-MM-DD` entry to [`CHANGELOG.md`](CHANGELOG.md).
+3. Commit both, then tag the commit: `git tag -a vx.y.z -m "vx.y.z"`.
+4. Push the branch and tags: `git push && git push --tags`.
+
+The controller firmware carries its own `FIRMWARE_VERSION` in `firmware/esp32_locker/version.h`; it is printed at boot and shown in the serial `p` output. Release history lives in [`CHANGELOG.md`](CHANGELOG.md).
+
+---
+
 ## License
 
 Copyright (c) 2026 FTKEK Smart Locker Component Bank Team, Universiti Teknikal Malaysia Melaka (UTeM). All Rights Reserved.

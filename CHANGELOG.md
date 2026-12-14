@@ -1,0 +1,42 @@
+# Changelog
+
+All notable changes to the FTKEK Smart Locker Component Bank are recorded here.
+The repository-root `VERSION` file is the single source of truth for the current
+version; every release is tagged `v<version>` in git.
+
+## [1.1.0] - 2026-12-15
+
+### Added
+- **Account overview page** (`/account`): profile facts and RFID card status in one place; Change password returns here; students manage their card from it.
+- **Staff portal commands** in Live Lockers: Open bay (fallback for a failed reader), tare, and two-step load-cell calibration. One-time, 15 s TTL, acknowledged by the controller and audited (`CONTROLLER_COMMAND_*`).
+- **Per-bay weight-check switch** (`weight_check_enabled`, migration `b7c1d2e3f4a5`), applied by the controller on the next heartbeat.
+- **Active server-session row** in Live Lockers (`COLLECT · authorized · 87s left`) so "Check server session" on the OLED has an answer in the portal.
+- **RFID enrolment right after email verification**: the verification link signs the student in and opens the RFID page primed; the e-mail tells them to stand at the locker first.
+- **Readable denial reasons** on the OLED (card not registered, e-mail not verified, locker fault, close the door, bay in use, bay not in use, nothing to open).
+- **New OLED UI** (128x64): inverted header with locker id and Wi-Fi bars, large centred titles, blinking alert bands for breach / weight warning / inspection, a thick circular countdown arc while the door is open, completion notices after a clean close, and denied-scan messages that auto-dismiss after 5 s.
+- **Serial diagnostics**: `p` adds fault reason, Wi-Fi status/SSID/IP/RSSI/BSSID/channel; `w` scans access points from the controller; boot prints `[LOCK]` / `[BREACH]` trace lines.
+- **Version metadata**: `VERSION` file, `app/version.py`, `/health` includes `version`, the page footer shows it, and this changelog.
+- **CI workflow** (`.github/workflows/tests.yml`): SQLite test suite, PostgreSQL concurrency suite, runtime image must not ship pytest.
+- New tests for the command channel, denial reasons, weight toggle, account page, eligible policy, proxy handling and version metadata (232 tests in total).
+
+### Changed
+- `ProxyFix` is enabled only with `TRUST_PROXY_HEADERS=true`, keeping the login rate limit per client behind a reverse proxy.
+- Multi-stage `Dockerfile`: the runtime image no longer ships pytest or pdfplumber; compose gains a profile-gated `test` service; Mailpit data is persisted in a volume; pip cache mount.
+- Dependencies are pinned through `requirements*.in` -> `pip-compile` lock files.
+- Password hashing is fast only inside the pytest process.
+- Packing queue keeps `LOADING_IN_PROGRESS` orders, auto-refreshes every 5 s and shows the active session; the staff nav label is shorter.
+- A repeat staff tap re-pulses an unopened LOAD session; the controller accepts a replacement grant while the door never opened.
+- Authorization window is configurable (documented 30 s default; the bench runs 120 s) and the controller's window must match.
+- SPI pins are configurable in `config.h` (bench uses SCK 16, MISO 2, MOSI 4, SS 17, RST 15; reference defaults remain 18/19/23/5/4).
+
+### Fixed
+- Inspection faults auto-clear when the controller reports a healthy closed bay; a single staff tap also clears.
+- False "Unreconciled server session" fault when the controller's own new session started while a clearance receipt was pending.
+- Stale `fault_reason` kept being shown after a breach auto-cleared.
+- Stale scan text (`LOAD: L01 / Open then close`) stayed on the OLED after the door closed.
+- Mailpit messages now survive container restarts.
+- A test assumption that hard-coded the authorization window.
+
+## [1.0.0] - 2026-12-12
+
+- Initial public release: role-based portals, component catalogue, cart and checkout, lecturer approval, locker assignment, sequenced door-cycle verification, staff maintenance, RFID registration and the e-mail outbox.

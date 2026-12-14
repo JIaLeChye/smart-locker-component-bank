@@ -1,6 +1,7 @@
 #include "locker_controller.h"
 #include "config.h"
 #include "locker_api.h"
+#include "version.h"
 #include "weight.h"
 #include <driver/gpio.h>
 #include <esp_system.h>
@@ -869,6 +870,7 @@ void screenAndSound(uint32_t now) {
 void start() {
   Serial.begin(115200);
   Serial.printf("[BOOT] reset_reason=%d\n", static_cast<int>(esp_reset_reason()));
+  Serial.printf("[BOOT] firmware v%s\n", FIRMWARE_VERSION);
   Serial.println("[BOOT] 1/5 GPIO");
   Serial.flush();
   // Arduino-ESP32 3.x digitalWrite requires pinMode first. Preload the latch directly.
@@ -1039,6 +1041,7 @@ void tick() {
       Serial.printf("fault_reason=%s\n", lastFault);
       Serial.printf("wifi=%d ssid=%s ip=%s rssi=%d\n", static_cast<int>(WiFi.status()),
           WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(), static_cast<int>(WiFi.RSSI()));
+      Serial.printf("firmware=%s\n", FIRMWARE_VERSION);
       Serial.printf("bssid=%s channel=%d\n", WiFi.BSSIDstr().c_str(), static_cast<int>(WiFi.channel()));
       weight::print();
     } else if (command == 'w') {

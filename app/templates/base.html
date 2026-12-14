@@ -57,7 +57,7 @@
   <div class="page-heading"><h1>{{ title }}</h1></div>
   {% for message in get_flashed_messages() %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
   {% block content %}{% endblock %}
-  <footer>FTKEK Smart Locker Component Bank, Universiti Teknikal Malaysia Melaka</footer>
+  <footer>FTKEK Smart Locker Component Bank, Universiti Teknikal Malaysia Melaka · v{{ config['APP_VERSION'] }}</footer>
 </main>
 <div id="toast" role="status" aria-live="polite"></div>
 </body>
