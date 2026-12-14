@@ -751,6 +751,33 @@ void drawBand(const char* text, bool fastBlink, uint32_t now) {
   display.setDrawColor(1);
 }
 
+// Circular countdown for the open-door window: outline ring, a thicker progress
+// arc shrinking clockwise from 12 o'clock, and the seconds left in the centre.
+void drawCountdownRing(uint8_t seconds, float fraction) {
+  const uint8_t cx = 64, cy = 34, r = 17;
+  display.drawCircle(cx, cy, r);
+  int sweep = static_cast<int>(fraction * 255.0f);
+  if (sweep >= 255) {
+    display.drawCircle(cx, cy, r - 1);
+  } else if (sweep > 0) {
+    int end = 64 - sweep;  // 64 = 12 o'clock; angles grow counter-clockwise
+    if (end >= 0) {
+      display.drawArc(cx, cy, r, static_cast<uint8_t>(end), 64);
+      display.drawArc(cx, cy, r - 1, static_cast<uint8_t>(end), 64);
+    } else {
+      display.drawArc(cx, cy, r, 0, 64);
+      display.drawArc(cx, cy, r, static_cast<uint8_t>(end + 256), 255);
+      display.drawArc(cx, cy, r - 1, 0, 64);
+      display.drawArc(cx, cy, r - 1, static_cast<uint8_t>(end + 256), 255);
+    }
+  }
+  char text[6];
+  snprintf(text, sizeof(text), "%u", seconds);
+  display.setFont(u8g2_font_10x20_tf);
+  uint8_t width = static_cast<uint8_t>(display.getUTF8Width(text));
+  display.drawStr((128 - width) / 2, cy + 7, text);
+}
+
 void screenAndSound(uint32_t now) {
   bool alarm = (breach && !maintenance) || weight::warning();
   bool showingNotice = now - noticeAt < noticeDuration;
@@ -771,9 +798,26 @@ void screenAndSound(uint32_t now) {
   display.setDrawColor(1);
   drawHeader();
 
-  if (showingNotice && noticeTop) {
+  if (timedDoor) {
+    if (ajar) {
+      bool flash = ((now / 300) & 1) == 0;
+      if (flash) {
+        display.drawBox(0, 16, 128, 43);
+        display.setDrawColor(0);
+      }
+      drawCentered("LOCK AJAR!", u8g2_font_9x15B_tf, 38);
+      drawCentered("Close the door", u8g2_font_6x10_tf, 55);
+      display.setDrawColor(1);
+    } else {
+      uint32_t elapsed = now - openedAt;
+      uint32_t left = elapsed >= DOOR_AJAR_MS ? 0 : DOOR_AJAR_MS - elapsed;
+      uint8_t seconds = static_cast<uint8_t>((left + 999) / 1000);
+      drawCountdownRing(seconds, static_cast<float>(left) / static_cast<float>(DOOR_AJAR_MS));
+      drawCentered("Close the door", u8g2_font_6x10_tf, 62);
+    }
+  } else if (showingNotice && noticeTop) {
     drawTitle(noticeTop, 36);
-    if (noticeBottom && !timedDoor) drawCentered(noticeBottom, u8g2_font_6x10_tf, 53);
+    if (noticeBottom) drawCentered(noticeBottom, u8g2_font_6x10_tf, 53);
   } else if (maintenance) {
     drawCentered("Staff Maintenance", u8g2_font_7x13B_tf, 28);
     drawCentered(maintenanceOpened ? "Close to confirm" : "Inspect or tap again", u8g2_font_6x10_tf, 42);
@@ -799,23 +843,7 @@ void screenAndSound(uint32_t now) {
   } else {
     bool denied = denyUntil && static_cast<int32_t>(now - denyUntil) < 0;
     drawTitle(denied ? denyTop : line1, 36);
-    if (!timedDoor) drawCentered(denied ? denyBottom : line2, u8g2_font_6x10_tf, 53);
-  }
-  if (timedDoor) {
-    uint32_t elapsed = now - openedAt;
-    if (ajar) {
-      bool flash = ((now / 300) & 1) == 0;
-      if (flash) {
-        display.drawBox(0, 51, 128, 13);
-        display.setDrawColor(0);
-      }
-      drawCentered("LOCK AJAR!", u8g2_font_6x10_tf, 61);
-      display.setDrawColor(1);
-    } else {
-      char text[22];
-      snprintf(text, sizeof(text), "Close in %lu s", static_cast<unsigned long>((elapsed >= DOOR_AJAR_MS ? 0 : (DOOR_AJAR_MS - elapsed + 999) / 1000)));
-      drawCentered(text, u8g2_font_6x10_tf, 61);
-    }
+    drawCentered(denied ? denyBottom : line2, u8g2_font_6x10_tf, 53);
   }
   display.sendBuffer();
 }
