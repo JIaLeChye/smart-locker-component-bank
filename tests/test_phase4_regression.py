@@ -11,11 +11,16 @@ from tests.test_phase2 import setup, signed, csrf
 
 
 def test_every_role_scoped_method_rejects_other_roles(app, setup):
+    # Tap enrolment endpoints are shared by students and staff (both can link a card).
+    shared = {'/student/rfid/status', '/student/rfid/start', '/student/rfid/cancel',
+              '/staff/rfid/status', '/staff/rfid/start', '/staff/rfid/cancel'}
     for actor in setup[:3]:
         client = app.test_client()
         signed(client, actor)
         token = csrf(client)
         for rule in app.url_map.iter_rules():
+            if rule.rule in shared:
+                continue
             root = rule.rule.split('/')[1]
             required = 'student' if root == 'catalogue' else root
             if required not in ('student', 'lecturer', 'staff') or required == actor.role.value:

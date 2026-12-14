@@ -213,3 +213,5 @@ button:disabled,input:disabled,select:disabled,textarea:disabled,fieldset:disabl
 .rfid-prompt h2 {margin-top: 0}
 .rfid-prompt p {margin-top: 0}
 .rfid-prompt-actions {display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px}
+.rfid-prompt-message {min-height: 1.4em; margin: 10px 0 0; font-weight: 600}
+.rfid-prompt-dismiss {margin-top: 10px}

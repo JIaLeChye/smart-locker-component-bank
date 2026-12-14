@@ -502,19 +502,22 @@ def student_rfid_response(operation, session_id=None):
 
 
 @bp.post('/student/rfid/status')
-@roles(Role.STUDENT)
+@bp.post('/staff/rfid/status')
+@roles(Role.STUDENT, Role.STAFF)
 def student_rfid_status():
     return student_rfid_response('status')
 
 
 @bp.post('/student/rfid/start')
-@roles(Role.STUDENT)
+@bp.post('/staff/rfid/start')
+@roles(Role.STUDENT, Role.STAFF)
 def student_rfid_start():
     return student_rfid_response('start')
 
 
 @bp.post('/student/rfid/cancel')
-@roles(Role.STUDENT)
+@bp.post('/staff/rfid/cancel')
+@roles(Role.STUDENT, Role.STAFF)
 def student_rfid_cancel():
     data = request.get_json(silent=True)
     session_id = data.get('session_id') if isinstance(data, dict) else None
@@ -1120,36 +1123,6 @@ def account_rfid(user_id):
     past_tense = {'bind': 'registered', 'replace': 'replaced', 'remove': 'removed'}
     flash(f'RFID card {past_tense[action]} for {name}.')
     return redirect(url_for('portal.accounts', role=role, **({'q': q} if q else {})))
-
-
-@bp.post('/staff/rfid/bind')
-@roles(Role.STAFF)
-def staff_rfid_bind():
-    """Link the signed-in staff member's own card (from the login prompt)."""
-    from app.services.rfid import is_uid_conflict, normalize_uid, uid_owner
-
-    user = locked(User, g.user.id)
-    uid = normalize_uid(request.form.get('rfid_uid', '').strip())
-    if uid is None:
-        flash('Enter a valid RFID UID (8, 14, or 20 hexadecimal characters).')
-        return redirect(url_for('portal.home'))
-    owner = uid_owner(uid)
-    if owner is not None and owner.id != user.id:
-        flash('This RFID card is already registered to another account.')
-        return redirect(url_for('portal.home'))
-    user.rfid_uid = uid
-    audit(g.user, 'ACCOUNT_RFID_BIND', 'user', user.id)
-    try:
-        db.session.commit()
-    except IntegrityError as exc:
-        db.session.rollback()
-        if is_uid_conflict(exc):
-            flash('This RFID card is already registered to another account.')
-            return redirect(url_for('portal.home'))
-        raise
-    session.pop('rfid_prompt', None)
-    flash('Staff RFID card linked.')
-    return redirect(url_for('portal.home'))
 
 
 @bp.post('/staff/rfid/dismiss')

@@ -62,19 +62,26 @@
 <div id="toast" role="status" aria-live="polite"></div>
 {% if rfid_prompt %}
 <div class="rfid-prompt-backdrop">
-  <section class="rfid-prompt card" role="dialog" aria-modal="true" aria-labelledby="rfid-prompt-title">
+  <section class="rfid-prompt card" role="dialog" aria-modal="true" aria-labelledby="rfid-prompt-title"
+           data-staff-rfid
+           data-status-url="{{ url_for('portal.student_rfid_status') }}"
+           data-start-url="{{ url_for('portal.student_rfid_start') }}"
+           data-cancel-url="{{ url_for('portal.student_rfid_cancel') }}">
     <h2 id="rfid-prompt-title">Link your staff RFID card</h2>
-    <p>Your staff account has no RFID card linked yet. Staff cards are used for maintenance unlocks and clearing faults at the locker.</p>
-    <form method="post" action="{{ url_for('portal.staff_rfid_bind') }}">
+    <p>Your staff account has no RFID card linked yet. Start registration, then tap your card on the <strong>locker {{ config['ESP32_READER_LOCKER_ID'] }}</strong> reader — no typing needed.</p>
+    <p class="rfid-prompt-message" data-staff-rfid-message role="status" aria-atomic="true"></p>
+    <p class="muted" data-staff-rfid-countdown role="timer" hidden></p>
+    <div class="rfid-prompt-actions">
+      <button type="button" data-staff-rfid-start>Start — then tap your card</button>
+      <button type="button" class="secondary" data-staff-rfid-cancel hidden>Cancel</button>
+    </div>
+    <form method="post" action="{{ url_for('portal.staff_rfid_dismiss') }}" class="rfid-prompt-dismiss">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <label>RFID card UID<input name="rfid_uid" required maxlength="64" autocomplete="off" spellcheck="false" placeholder="e.g. 67FFA963"></label>
-      <div class="rfid-prompt-actions">
-        <button type="submit">Link card</button>
-        <button type="submit" class="secondary" formaction="{{ url_for('portal.staff_rfid_dismiss') }}" formnovalidate>Not now</button>
-      </div>
+      <button type="submit" class="secondary">Not now</button>
     </form>
   </section>
 </div>
+<script defer src="{{ url_for('static', filename='staff-rfid.js') }}"></script>
 {% endif %}
 </body>
 </html>

@@ -1,4 +1,4 @@
-"""Student RFID enrollment, with no locker access or inventory side effects."""
+"""RFID enrollment for students and staff, with no locker access or inventory side effects."""
 from datetime import timedelta
 from math import ceil
 
@@ -76,7 +76,7 @@ def student_operation(user, operation, session_id=None):
     transaction_guard()
     locker = reader(reader_code(), for_update=True)
     user = locked(User, user.id)
-    if not eligible(user) or user.role != Role.STUDENT:
+    if not eligible(user) or user.role not in (Role.STUDENT, Role.STAFF):
         return {}, 403
     clock = now()
     active = pending(locker, clock)
@@ -139,7 +139,7 @@ def capture(locker_code, raw_uid, device_id, clock):
     if readiness(locker, clock) != 'online':
         return reject('READER_UNAVAILABLE', 'The reader is no longer available. Try again when it is ready.')
     user = locked(User, session.user_id)
-    if not eligible(user) or user.role != Role.STUDENT or user.rfid_uid:
+    if not eligible(user) or user.role not in (Role.STUDENT, Role.STAFF) or user.rfid_uid:
         return reject('ACCOUNT_UNAVAILABLE', 'This account cannot register a card. Contact lab staff.')
     uid = normalize_uid(raw_uid)
     if not uid:
