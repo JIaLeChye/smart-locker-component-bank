@@ -20,6 +20,7 @@ version; every release is tagged `v<version>` in git.
 - New tests for the command channel, denial reasons, weight toggle, account page, eligible policy, proxy handling and version metadata (232 tests in total).
 
 ### Changed
+- Logout no longer 404s/405s when the URL is opened directly: `/logout` and `/logout/` accept GET as well as the header button's CSRF-protected POST, clear the session, show "You have been logged out." and return to the login page.
 - Catalogue filters: changing **Category**, **Subcategory** or **Available only** applies immediately (no Filter click needed); the **Search specifications** box still submits with Filter or Enter, so typing never reloads the page.
 - Registration asks for the password twice (**Retype password**): the browser blocks a mismatch via `setCustomValidity`, and the server independently rejects it (`The passwords do not match.`) with a field-level error and error-summary link.
 - The login/register pages use a two-column, equal-height layout: a role intro panel (students / lecturers / staff hints) beside the form, single column on small screens.

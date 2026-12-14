@@ -140,9 +140,11 @@ def login_role(entry_role):
     return redirect(url_for('portal.login'))
 
 
-@bp.post('/logout')
+@bp.route('/logout', methods=['GET', 'POST'], strict_slashes=False)
 def logout():
+    """Log out from the header button (POST, CSRF-checked) or a direct /logout visit (GET)."""
     session.clear()
+    flash('You have been logged out.')
     return redirect(url_for('portal.login'))
 
 
