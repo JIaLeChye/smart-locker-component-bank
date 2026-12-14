@@ -188,6 +188,7 @@ void queueMaintenanceStatus() {
 }
 
 void reportBreach(const char* reason) {
+  Serial.printf("[BREACH] t=%lu %s\n", static_cast<unsigned long>(millis()), reason);
   breach = true;
   fault(reason);
   if (!breachStatusPending) {
@@ -326,6 +327,9 @@ void transition(uint32_t now) {
       maintenanceOpened = false;
       relay(false);
       journal.fault = false;
+      // The latch is gone: do not keep reporting a stale reason on `p`.
+      strlcpy(faultWhy, "(none)", sizeof(faultWhy));
+      if (storageReady) store.putString("fault-why", faultWhy);
       save();
       notice(now, "Breach cleared", "Locker secured", 2700, 800);
       lastHeartbeat = now - HEARTBEAT_MS;
@@ -342,12 +346,15 @@ void monitorLock(uint32_t now) {
   if (!switchReady) {
     unlocked = sampled;
     switchReady = true;
-    if (unlocked) {
-      reportBreach("Boot unlocked; inspection required");
-    }
+    Serial.printf("[LOCK] t=%lu initial unlocked=%d\n", static_cast<unsigned long>(now), unlocked);
+    if (unlocked) reportBreach("Boot unlocked; inspection required");
     return;
   }
-  if (sampled != unlocked) { unlocked = sampled; transition(now); }
+  if (sampled != unlocked) {
+    Serial.printf("[LOCK] t=%lu transition -> unlocked=%d\n", static_cast<unsigned long>(now), sampled);
+    unlocked = sampled;
+    transition(now);
+  }
 }
 
 bool isMaintenanceStatus(const Job& job) {
@@ -936,6 +943,11 @@ void start() {
   if (!storageReady || activeLocker == NO_LOCK || journal.session[0]) journal.fault = true;
   // Never resume an authorization or infer a close from a boot-time switch level.
   save();
+  if (storageReady && !journal.fault) {
+    // No latch after boot: drop any reason left over from a fault cleared earlier.
+    strlcpy(faultWhy, "(none)", sizeof(faultWhy));
+    store.putString("fault-why", faultWhy);
+  }
 
   Serial.println("[BOOT] 3/5 peripherals: MFRC522");
   Serial.flush();
