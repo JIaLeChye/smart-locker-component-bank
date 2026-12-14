@@ -31,7 +31,7 @@ def test_ready_email_tells_the_student_the_locker(app):
     text = render_template('email/ready.txt', payload=payload, name='Test', display_time=display_time)
     html = render_template('email/ready.html', payload=payload, name='Test', display_time=display_time)
     assert 'in locker L02' in text and 'Locker: L02' in text
-    assert 'locker <strong>L02</strong>' in html and 'Locker: L02' in html
+    assert 'locker <strong>L02</strong>' in html and 'Locker</td>' in html and '>L02<' in html
     # A payload without a locker still renders a grammatical sentence.
     bare = render_template('email/ready.txt', payload={'reference': 'REQ-1'}, name='Test', display_time=display_time)
     assert 'in locker' not in bare
