@@ -539,6 +539,8 @@ Keep the default GPIO numbers if you followed the wiring table in Section 6.1. V
 4. Place a known reference mass on the platform and enter its weight in grams (for example `100`).
 5. Copy the reported signed `counts/gram` value into `CAL_FACTOR` in `firmware/esp32_locker/config.h`, test a second known mass to check consistency, then recompile and re-upload `firmware/esp32_locker`.
 
+**Calibrating from the portal (no re-flash):** sign in as staff and open **Live Lockers**. With the bay online, closed and healthy, click **Calibrate: tare** with the platform empty, then place the known mass and submit **Calibrate: apply mass** with its weight in grams. Both are one-time controller commands: the controller computes the factor, stores it (with the zero point) in NVS, and returns it; the card then shows `Stored factor`. An unknown phone or a re-flash does not lose the calibration. The portal buttons are hidden whenever the bay is not command-ready (offline, faulted, open, in a session, or a command is already pending).
+
 Weight checks are advisory: the firmware records up to 16 load-batch weight deltas in NVS without boot-taring a loaded locker. A mismatch, excess removal, or failed settling triggers a 4000 Hz warning and reports an advisory `weight_warning` badge in Live Lockers without undoing a confirmed door event. In Serial Monitor, send `p` to print local status/weights (no secrets printed) or `c` to clear the local weight warning while locked with no active session.
 
 ---
@@ -556,6 +558,10 @@ Weight checks are advisory: the firmware records up to 16 load-batch weight delt
 - **Reset / Unassign Bay:** Releases only an idle packing assignment on a closed bay with fresh feedback. Stock stays reserved so staff can reassign the request. Never unlocks a bay or clears faults.
 - **Clear Fault:** Clears the server latch only when the bay reports a fresh locked reading, has no active server session, and the controller explicitly reports neither faulted nor halted.
 - **Request Controller Fault Clearance:** Sends a one-time, audited clearance command (valid for 45 seconds, never pulses the relay) on the next non-boot status reporting a closed bay with no active session. Physically inspect and secure the bay first.
+- **Open bay:** Fallback when a staff card or the RFID reader cannot be used. Queues a one-time unlock command (15-second TTL, delivered on the next status heartbeat, **5-second pulse**) after validating that the bay reports fresh, closed, healthy and has no active session. The controller acknowledges it; the result is written to the audit log. Also available while a staff card is unusable because the controller is faulted — it requires a healthy, operationally idle bay.
+- **Weight check: ON / OFF:** Per-bay advisory switch. The state travels with every status response and the controller applies it on the next heartbeat (`weight::setEnabled`): off stops sampling and clears any latched weight warning. It never affects unlock, fault or breach logic.
+- **Calibrate: tare / Calibrate: apply mass:** The two-step portal calibration described in Section 6.5. Commands are staff-only, expire after 15 seconds and are audited as `CONTROLLER_COMMAND_*`.
+- **Server session:** the Live Lockers card shows the current server-side access session (`COLLECT · authorized · Ns left`, or `No active session`). `Check server session` on the OLED means the controller saw an active session it does not own — wait for the countdown, or use Reset / Unassign on an idle bay.
 
 ### Anytime Staff Maintenance Access (`L01`)
 - On a healthy, locked `L01` with no conflicting access cycle, an active, verified staff card can open the bay for supervised maintenance without creating an order session or altering stock.

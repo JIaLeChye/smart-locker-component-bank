@@ -224,10 +224,12 @@ def record_maintenance(device_id, identity, actor, state, mode, clock, **details
 def staff_scan(payload, actor, clock, window, unlock):
     locker = db.session.scalar(db.select(Locker).filter_by(code=BENCH_BAY).with_for_update())
     device = db.session.get(DevicePresence, payload['device_id'])
-    if (not locker or BENCH_BAY not in current_app.config['COMMISSIONED_LOCKERS']
-            or locker.inspection_fault or locker.door_state != DoorState.CLOSED
-            or (device and (device.fault or device.halted))):
-        return hardware.denied()
+    if not locker or BENCH_BAY not in current_app.config['COMMISSIONED_LOCKERS']:
+        return hardware.denied('NOT_COMMISSIONED')
+    if (locker.inspection_fault or (device and (device.fault or device.halted))):
+        return hardware.denied('LOCKER_FAULT')
+    if locker.door_state != DoorState.CLOSED:
+        return hardware.denied('DOOR_NOT_CLOSED')
     assignment = db.session.scalar(db.select(LockerAssignment).filter_by(locker_id=locker.id, released_at=None))
     if (locker.state == LockerState.RESERVED_FOR_LOADING and assignment
             and assignment.assigned_staff_id == actor.id):
@@ -238,7 +240,7 @@ def staff_scan(payload, actor, clock, window, unlock):
         if assigned['decision'] == 'ALLOW':
             return assigned
     if locker.id in maintenance.active_bays():
-        return hardware.denied()
+        return hardware.denied('BAY_BUSY')
     details = {}
     if (locker.state == LockerState.OCCUPIED_EXPIRED and assignment and assignment.assigned_staff_id == actor.id
             and not assignment.clearance_confirmed_at and hardware.clearance_requested(assignment)):
