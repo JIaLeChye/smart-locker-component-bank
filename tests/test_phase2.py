@@ -54,6 +54,8 @@ def checkout_fields(client, lecturer, **overrides):
 
 def test_login_cart_checkout_post_flow(app, setup):
     student, lecturer, staff, component = setup
+    student.rfid_uid = 'AABBCCDD'
+    db.session.commit()
     client = app.test_client()
     assert client.post('/login', data={'csrf_token': csrf(client), 'email': student.email, 'password': 'test-password-123'}).status_code == 302
     assert client.post('/student/cart', data={'csrf_token': csrf(client, '/student/cart'), 'component_id': component.id, 'quantity': 2}).status_code == 302

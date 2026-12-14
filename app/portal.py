@@ -439,6 +439,9 @@ def submit():
                   lecturer_id=lecturer if len(lecturer) <= 10 else '')
     if len(token) != 64 or any(char not in '0123456789abcdef' for char in token):
         return cart_page(checkout_values=values, checkout_error='Refresh the cart before submitting.'), 400
+    if not g.user.rfid_uid:
+        return cart_page(checkout_values=values,
+                         checkout_error='Register your RFID card before submitting a request.'), 400
 
     try:
         # Check before reading the upload, then recheck under the transaction lock.

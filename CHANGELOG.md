@@ -20,6 +20,7 @@ version; every release is tagged `v<version>` in git.
 - New tests for the command channel, denial reasons, weight toggle, account page, eligible policy, proxy handling and version metadata (232 tests in total).
 
 ### Changed
+- Checkout requires a registered RFID card: for a student with no `rfid_uid`, the cart's **Submit Component Request** is blocked and opens a **Register your RFID card first** dialog (link to `/student/rfid`); the server also rejects `POST /student/checkout` with 400 and the same message.
 - Logout no longer 404s/405s when the URL is opened directly: `/logout` and `/logout/` accept GET as well as the header button's CSRF-protected POST, clear the session, show "You have been logged out." and return to the login page.
 - Catalogue filters: changing **Category**, **Subcategory** or **Available only** applies immediately (no Filter click needed); the **Search specifications** box still submits with Filter or Enter, so typing never reloads the page.
 - Registration asks for the password twice (**Retype password**): the browser blocks a mismatch via `setCustomValidity`, and the server independently rejects it (`The passwords do not match.`) with a field-level error and error-summary link.
