@@ -22,12 +22,12 @@
     </ul>
     <p class="muted">There is no portal to choose — the system reads your role from your account.</p>
   </aside>
-  <div class="auth-panel">
+  <div class="auth-panel{{ ' card' if split }}">
 {% endif %}
 {% if token_unavailable %}
 <div class="card auth-card">{{ error_summary(form_error) }}</div>
 {% else %}
-<form method="post" class="card auth-card">
+<form method="post" class="{{ 'card auth-card' if not split else 'auth-card' }}">
   {{ csrf() }}
   {{ error_summary(form_error, issues) }}
   {% if view == 'register' %}
