@@ -188,6 +188,9 @@ class RFIDEnrollmentSession(db.Model):
     __tablename__ = 'rfid_enrollment_sessions'
     id = db.Column(db.Integer, primary_key=True)
     user_id = fk('users')
+    # Who opened the window: the account itself (self-enrolment) or the staff member
+    # linking a card for this account from Accounts.
+    actor_id = fk('users')
     locker_id = fk('lockers')
     status = db.Column(db.String(10), nullable=False, default='pending', server_default='pending')
     error_code = db.Column(db.String(40))

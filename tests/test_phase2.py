@@ -249,14 +249,15 @@ def test_staff_account_rfid_scope(app, setup):
         path = '/staff/accounts?role=' + user.role.value
         page = client.get(path)
         assert page.status_code == 200
-        assert (b'name="rfid_uid"' in page.data) == (user != lecturer)
-        uid = 'AABBCCDD' if user != staff else '11223344'
-        response = client.post(f'/staff/accounts/{user.id}/rfid', data={
-            'csrf_token': csrf(client, path), 'action': 'bind', 'rfid_uid': uid,
-        })
-        assert response.status_code == (400 if user == lecturer else 302)
-        db.session.refresh(user)
-        assert user.rfid_uid == (None if user == lecturer else uid)
+        assert (b'data-rfid-row' in page.data) == (user != lecturer)
+        assert b'name="rfid_uid"' not in page.data
+    # Manual UID entry is gone: the old bind POST is rejected; taps do the linking.
+    response = client.post(f'/staff/accounts/{student.id}/rfid', data={
+        'csrf_token': csrf(client, '/staff/accounts?role=student'), 'action': 'bind', 'rfid_uid': 'AABBCCDD',
+    })
+    assert response.status_code == 400
+    db.session.refresh(student)
+    assert student.rfid_uid is None
 
 
 def test_outbox_after_commit_retry_and_templates(app, setup):

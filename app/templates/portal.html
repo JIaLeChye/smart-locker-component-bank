@@ -8,6 +8,8 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='account.css') }}">
 {% elif view == 'cart' %}
 <script defer src="{{ url_for('static', filename='student-cart.js') }}"></script>
+{% elif view == 'accounts' %}
+<script defer src="{{ url_for('static', filename='accounts-rfid.js') }}"></script>
 {% endif %}
 {% endblock %}
 {% block content %}

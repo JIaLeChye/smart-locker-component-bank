@@ -1085,44 +1085,56 @@ def accounts():
 @bp.post('/staff/accounts/<int:user_id>/rfid')
 @roles(Role.STAFF)
 def account_rfid(user_id):
-    from app.services.rfid import is_uid_conflict, normalize_uid, uid_owner
-
+    """Remove an account's card. Linking/replacing is tap-only (account_rfid_start)."""
     user = locked(User, user_id)
     if user is None:
         abort(404)
     if user.role not in (Role.STUDENT, Role.STAFF):
         raise ValueError('RFID cards can only be managed for students and staff.')
-
-    action = request.form.get('action')
-    if action not in ('bind', 'replace', 'remove'):
-        raise ValueError('Choose an RFID action.')
-    if bool(user.rfid_uid) != (action != 'bind'):
+    if request.form.get('action') != 'remove':
+        raise ValueError('Link or replace a card by tap at the reader.')
+    if not user.rfid_uid:
         abort(409, description='The card registration has changed. Refresh Accounts and try again.')
-
-    uid = None
-    duplicate_message = 'This RFID card is already registered to another account.'
-    if action != 'remove':
-        uid = normalize_uid(request.form.get('rfid_uid', '').strip())
-        if uid is None:
-            raise ValueError('Enter a valid RFID UID (8, 14, or 20 hexadecimal characters).')
-        owner = uid_owner(uid)
-        if owner is not None and owner.id != user.id:
-            abort(409, description=duplicate_message)
-
-    user.rfid_uid = uid
-    audit(g.user, f'ACCOUNT_RFID_{action.upper()}', 'user', user.id)
+    user.rfid_uid = None
+    audit(g.user, 'ACCOUNT_RFID_REMOVE', 'user', user.id)
     role, name = user.role.value, user.full_name
     q = request.form.get('q', '').strip()[:200]
-    try:
-        db.session.commit()
-    except IntegrityError as exc:
-        db.session.rollback()
-        if is_uid_conflict(exc):
-            abort(409, description=duplicate_message)
-        raise
-    past_tense = {'bind': 'registered', 'replace': 'replaced', 'remove': 'removed'}
-    flash(f'RFID card {past_tense[action]} for {name}.')
+    db.session.commit()
+    flash(f'RFID card removed for {name}.')
     return redirect(url_for('portal.accounts', role=role, **({'q': q} if q else {})))
+
+
+def account_rfid_response(user_id, operation, session_id=None):
+    from app.services.rfid_enrollment import staff_operation
+    user = db.session.get(User, user_id)
+    if user is None:
+        abort(404)
+    data, status = staff_operation(g.user, user, operation, session_id)
+    response = jsonify(data)
+    response.cache_control.no_store = True
+    return response, status
+
+
+@bp.post('/staff/accounts/<int:user_id>/rfid/start')
+@roles(Role.STAFF)
+def account_rfid_start(user_id):
+    return account_rfid_response(user_id, 'start')
+
+
+@bp.post('/staff/accounts/<int:user_id>/rfid/status')
+@roles(Role.STAFF)
+def account_rfid_status(user_id):
+    return account_rfid_response(user_id, 'status')
+
+
+@bp.post('/staff/accounts/<int:user_id>/rfid/cancel')
+@roles(Role.STAFF)
+def account_rfid_cancel(user_id):
+    data = request.get_json(silent=True)
+    session_id = data.get('session_id') if isinstance(data, dict) else None
+    if type(session_id) is not int or session_id < 1:
+        return jsonify(message='A valid registration session is required.'), 400
+    return account_rfid_response(user_id, 'cancel', session_id)
 
 
 @bp.post('/staff/rfid/dismiss')

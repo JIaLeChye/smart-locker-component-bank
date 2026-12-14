@@ -215,3 +215,5 @@ button:disabled,input:disabled,select:disabled,textarea:disabled,fieldset:disabl
 .rfid-prompt-actions {display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px}
 .rfid-prompt-message {min-height: 1.4em; margin: 10px 0 0; font-weight: 600}
 .rfid-prompt-dismiss {margin-top: 10px}
+.data-rfid-tap {display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px}
+.data-rfid-tap [data-rfid-hint] {flex-basis: 100%; font-size: .875rem}
