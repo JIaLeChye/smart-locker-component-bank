@@ -207,3 +207,9 @@ button:disabled,input:disabled,select:disabled,textarea:disabled,fieldset:disabl
 @media (prefers-reduced-motion: reduce) {
   *,*::before,*::after {animation: none !important; transition: none !important; scroll-behavior: auto !important}
 }
+/* Staff RFID prompt shown after login when the account has no card linked. */
+.rfid-prompt-backdrop {position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .55)}
+.rfid-prompt {width: min(420px, 100%); margin: 0; box-shadow: 0 18px 60px rgba(0, 0, 0, .45)}
+.rfid-prompt h2 {margin-top: 0}
+.rfid-prompt p {margin-top: 0}
+.rfid-prompt-actions {display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px}

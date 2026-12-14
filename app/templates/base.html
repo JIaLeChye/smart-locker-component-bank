@@ -60,5 +60,21 @@
   <footer>FTKEK Smart Locker Component Bank, Universiti Teknikal Malaysia Melaka · v{{ config['APP_VERSION'] }}</footer>
 </main>
 <div id="toast" role="status" aria-live="polite"></div>
+{% if rfid_prompt %}
+<div class="rfid-prompt-backdrop">
+  <section class="rfid-prompt card" role="dialog" aria-modal="true" aria-labelledby="rfid-prompt-title">
+    <h2 id="rfid-prompt-title">Link your staff RFID card</h2>
+    <p>Your staff account has no RFID card linked yet. Staff cards are used for maintenance unlocks and clearing faults at the locker.</p>
+    <form method="post" action="{{ url_for('portal.staff_rfid_bind') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>RFID card UID<input name="rfid_uid" required maxlength="64" autocomplete="off" spellcheck="false" placeholder="e.g. 67FFA963"></label>
+      <div class="rfid-prompt-actions">
+        <button type="submit">Link card</button>
+        <button type="submit" class="secondary" formaction="{{ url_for('portal.staff_rfid_dismiss') }}" formnovalidate>Not now</button>
+      </div>
+    </form>
+  </section>
+</div>
+{% endif %}
 </body>
 </html>

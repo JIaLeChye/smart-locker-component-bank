@@ -20,6 +20,8 @@ version; every release is tagged `v<version>` in git.
 - New tests for the command channel, denial reasons, weight toggle, account page, eligible policy, proxy handling and version metadata (232 tests in total).
 
 ### Changed
+- One role-neutral login/registration form: the account email decides (students `@student.utem.edu.my`, lecturers `@utem.edu.my`; staff are never self-registered and are created in Accounts by existing staff). The role switcher, role-scoped `/login/<role>` and `/register/<role>` pages and the "Choose your portal" landing cards are gone; old role URLs redirect to `/login` or `/register`, and guests at `/` go straight to `/login`.
+- Staff accounts without a linked RFID card get a dialog after login asking for the card UID (duplicate check, audit, "Not now" dismisses it for the session).
 - Configuration is centralised in `app/config.py`: `APP_BASE_URL`, `VERIFICATION_*`, `AUTH_RATE_LIMIT`, `SMTP_TIMEOUT_SECONDS` and the `EMAIL_*` timing keys no longer read `os.getenv` ad hoc from routes/services. `AUTH_RATE_LIMIT` is now an integer count (the historical `10/minute` form is still accepted).
 - Shared `utc()` helper de-duplicated (hardware now imports the `presence` version); duplicated test helpers (`csrf`, `device_status`) consolidated.
 - `ProxyFix` is enabled only with `TRUST_PROXY_HEADERS=true`, keeping the login rate limit per client behind a reverse proxy.

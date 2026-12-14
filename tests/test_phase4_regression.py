@@ -54,7 +54,7 @@ def test_resend_cooldown_and_sibling_verification_links(app, setup):
     db.session.commit()
     client = app.test_client()
     token = csrf(client)
-    assert client.post('/login/student', data=dict(csrf_token=token, email=student.email, password='test-password-123')).status_code == 400
+    assert client.post('/login', data=dict(csrf_token=token, email=student.email, password='test-password-123')).status_code == 400
     for email in [student.email, student.email, 'absent@student.utem.edu.my']:
         result = client.post('/verification/resend', data=dict(csrf_token=token, email=email))
         assert result.status_code == 200 and b'If eligible' in result.data

@@ -1,11 +1,3 @@
-{% if view in ['login', 'register'] %}
-<nav class="role-switcher" aria-label="Choose account role">
-  {% for role in (['student', 'lecturer', 'staff'] if view == 'login' else ['student', 'lecturer']) %}
-  <a href="{{ url_for('portal.' ~ view, entry_role=role) }}"{% if entry_role == role %} aria-current="page"{% endif %}>{{ role|title }}</a>
-  {% endfor %}
-</nav>
-{% endif %}
-
 {% from 'form-errors.html' import error_summary, field_error %}
 {% set fields = fields|default({}) %}
 {% set identity_error = view == 'register' and form_error and form_error.startswith('Check your official email') %}
@@ -19,19 +11,15 @@
   {{ csrf() }}
   {{ error_summary(form_error, issues) }}
   {% if view == 'register' %}
-    {% if not entry_role %}
-    <label>Account role<select name="role"><option value="student">Student</option><option value="lecturer"{% if fields.get('role') == 'lecturer' %} selected{% endif %}>Lecturer</option></select></label>
-    {% endif %}
     <label>Full name<input id="auth-name" name="full_name" autocomplete="name" maxlength="160" value="{{ fields.get('full_name', '') }}" {% if identity_error %}aria-describedby="auth-name-error" aria-invalid="true"{% endif %} required></label>
     {{ field_error('auth-name-error', 'Check that your full name is entered.' if identity_error) }}
-    <label>{{ 'Matric number' if entry_role == 'student' else 'Staff ID' if entry_role == 'lecturer' else 'Matric / staff ID' }}<input id="auth-id" name="institutional_id" maxlength="64" value="{{ fields.get('institutional_id', '') }}" {% if identity_error %}aria-describedby="auth-id-error" aria-invalid="true"{% endif %} required></label>
+    <label>Matric number / Staff ID<input id="auth-id" name="institutional_id" maxlength="64" value="{{ fields.get('institutional_id', '') }}" {% if identity_error %}aria-describedby="auth-id-error" aria-invalid="true"{% endif %} required></label>
     {{ field_error('auth-id-error', 'Check your matric number or staff ID.' if identity_error) }}
   {% endif %}
   {% if view != 'verify' %}
-    {% set email_hint = {'student': 'Use the @student.utem.edu.my address that matches your matric number.', 'lecturer': 'Use your @utem.edu.my email address.', 'staff': 'Staff accounts are created by component-bank administrators.'}.get(entry_role) %}
-    <label>{{ 'Account email' if view == 'resend' else 'Email' }}<input id="auth-email" name="email" type="email" autocomplete="username" value="{{ fields.get('email', '') }}"{% if email_hint or email_error %} aria-describedby="{{ 'auth-email-hint ' if email_hint }}{{ 'auth-email-error' if email_error }}"{% endif %}{% if email_error %} aria-invalid="true"{% endif %} required></label>
+    <label>{{ 'Account email' if view == 'resend' else 'Email' }}<input id="auth-email" name="email" type="email" autocomplete="username" value="{{ fields.get('email', '') }}"{% if view == 'register' or email_error %} aria-describedby="{{ 'auth-email-hint ' if view == 'register' }}{{ 'auth-email-error' if email_error }}"{% endif %}{% if email_error %} aria-invalid="true"{% endif %} required></label>
     {{ field_error('auth-email-error', ('Check that you entered your official email address.' if identity_error else form_error) if email_error) }}
-    {% if email_hint %}<p class="muted" id="auth-email-hint">{{ email_hint }}</p>{% endif %}
+    {% if view == 'register' %}<p class="muted" id="auth-email-hint">Students: your matric number @student.utem.edu.my. Lecturers: your @utem.edu.my address. Staff accounts are created by component-bank staff.</p>{% endif %}
   {% endif %}
   {% if view in ['login', 'register'] %}
     <label>Password<input id="auth-password" name="password" type="password" autocomplete="{{ 'current-password' if view == 'login' else 'new-password' }}"{% if view == 'register' %} minlength="8" maxlength="256" aria-describedby="auth-password-hint{{ ' auth-password-error' if consent_error }}"{% endif %}{% if consent_error %} aria-invalid="true"{% endif %} required></label>
@@ -39,7 +27,6 @@
   {% endif %}
   {% if view == 'register' %}
     <p class="muted" id="auth-password-hint">Use 8–256 characters.</p>
-    {% if not entry_role %}<p>Students must use their matching matric @student.utem.edu.my address. Lecturers must use @utem.edu.my.</p>{% endif %}
     <p id="pdpa-notice">PDPA 2010 consent: Your full name, matric/staff ID, email, password hash and optional 13.56 MHz RFID UID are used only for account verification, component requests, lecturer approval and secure locker collection. Necessary security metadata and transaction records are retained for accountability. Do not provide phone, address or identity-card details.</p>
     <label class="checkbox-field"><input id="auth-consent" type="checkbox" name="consent" value="yes" aria-describedby="pdpa-notice{{ ' auth-consent-error' if consent_error and not fields.get('consent') }}"{% if consent_error and not fields.get('consent') %} aria-invalid="true"{% endif %}{% if fields.get('consent') %} checked{% endif %} required> I understand and consent to this data purpose.</label>
     {{ field_error('auth-consent-error', 'Confirm that you consent to the data purpose.' if consent_error and not fields.get('consent')) }}
@@ -54,14 +41,11 @@
 
 <nav class="auth-links" aria-label="Account links">
   {% if view == 'login' %}
-    <a href="{{ url_for('portal.forgot_password', role=entry_role) }}">Forgot password?</a>
-    <a href="{{ url_for('portal.resend', role=entry_role) }}">Resend verification email</a>
-    {% if entry_role != 'staff' %}
-      <a href="{{ url_for('portal.register', entry_role=entry_role) }}">Create account</a>
-    {% endif %}
+    <a href="{{ url_for('portal.forgot_password') }}">Forgot password?</a>
+    <a href="{{ url_for('portal.resend') }}">Resend verification email</a>
+    <a href="{{ url_for('portal.register') }}">Create account</a>
   {% else %}
-    <a href="{{ url_for('portal.login', entry_role=sign_in_role|default(entry_role)) }}">Back to login</a>
-    {% if view == 'verify' %}<a href="{{ url_for('portal.resend', role=entry_role) }}">Resend verification email</a>{% endif %}
+    <a href="{{ url_for('portal.login') }}">Back to login</a>
+    {% if view == 'verify' %}<a href="{{ url_for('portal.resend') }}">Resend verification email</a>{% endif %}
   {% endif %}
-  <a href="{{ url_for('portal.home') }}">Choose your portal</a>
 </nav>

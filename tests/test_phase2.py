@@ -95,12 +95,12 @@ def test_verification_registration_single_use(app):
     token = csrf(client, path)
     assert client.post(path, data={'csrf_token': token}).status_code == 302
     assert user.email_verified_at
-    client.get('/login/student')
+    client.get('/login')
     unavailable = client.get(path)
     assert unavailable.status_code == 400
     assert b'Confirm email verification' not in unavailable.data
     # Verification starts a fresh session, so the replay needs the new CSRF token.
-    replay = client.post(path, data={'csrf_token': csrf(client, '/login/student')})
+    replay = client.post(path, data={'csrf_token': csrf(client, '/login')})
     assert replay.status_code == 400
     assert b'This link is invalid, expired, or already used.' in replay.data
     assert b'This link is invalid, expired, or already used.' in unavailable.data
@@ -196,7 +196,12 @@ def test_rbac_csrf_ownership_and_toggle(app, setup):
     assert client.get('/lecturer').status_code == 403
     signed(client, student)
     assert lecturer.email.encode() not in client.get('/student/cart').data
-    assert client.post('/register', data={'csrf_token': csrf(client, '/register'), 'role': 'staff'}).status_code == 403
+    response = client.post('/register', data={'csrf_token': csrf(client, '/register'), 'role': 'staff',
+                                               'full_name': 'Sneaky Staff', 'institutional_id': 'X1',
+                                               'email': 'sneaky@example.com', 'password': 'test-password-123',
+                                               'consent': 'yes'})
+    assert response.status_code == 400
+    assert db.session.scalar(db.select(User).filter_by(email='sneaky@example.com')) is None
 
 
 def test_portal_rendering_and_filters(app, setup):

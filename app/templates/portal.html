@@ -11,7 +11,7 @@
 {% endif %}
 {% endblock %}
 {% block content %}
-{% set pages = {'landing':'landing','catalogue':'catalogue','cart':'student-cart','student_rfid':'student-rfid','account':'account','login':'auth','register':'auth','resend':'auth','verify':'auth','forgot':'password','reset':'password','password':'password','error':'error','requests':'requests','detail':'request-detail','receipt':'request-receipt','staff':'staff','component':'component','import':'import','accounts':'accounts'} %}
+{% set pages = {'catalogue':'catalogue','cart':'student-cart','student_rfid':'student-rfid','account':'account','login':'auth','register':'auth','resend':'auth','verify':'auth','forgot':'password','reset':'password','password':'password','error':'error','requests':'requests','detail':'request-detail','receipt':'request-receipt','staff':'staff','component':'component','import':'import','accounts':'accounts'} %}
 {% include 'pages/' ~ pages[view] ~ '.html' %}
 {% include 'pages/pagination.html' %}
 {% endblock %}
