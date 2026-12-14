@@ -12,6 +12,8 @@
 <script defer src="{{ url_for('static', filename='accounts-rfid.js') }}"></script>
 {% elif view == 'register' %}
 <script defer src="{{ url_for('static', filename='auth-register.js') }}"></script>
+{% elif view == 'catalogue' %}
+<script defer src="{{ url_for('static', filename='catalogue-filters.js') }}"></script>
 {% endif %}
 {% endblock %}
 {% block content %}

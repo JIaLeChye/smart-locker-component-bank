@@ -20,6 +20,7 @@ version; every release is tagged `v<version>` in git.
 - New tests for the command channel, denial reasons, weight toggle, account page, eligible policy, proxy handling and version metadata (232 tests in total).
 
 ### Changed
+- Catalogue filters: changing **Category**, **Subcategory** or **Available only** applies immediately (no Filter click needed); the **Search specifications** box still submits with Filter or Enter, so typing never reloads the page.
 - Registration asks for the password twice (**Retype password**): the browser blocks a mismatch via `setCustomValidity`, and the server independently rejects it (`The passwords do not match.`) with a field-level error and error-summary link.
 - The login/register pages use a two-column, equal-height layout: a role intro panel (students / lecturers / staff hints) beside the form, single column on small screens.
 - One role-neutral login/registration form: the account email decides (students `@student.utem.edu.my`, lecturers `@utem.edu.my`; staff are never self-registered and are created in Accounts by existing staff). The role switcher, role-scoped `/login/<role>` and `/register/<role>` pages and the "Choose your portal" landing cards are gone; old role URLs redirect to `/login` or `/register`, and guests at `/` go straight to `/login`.
