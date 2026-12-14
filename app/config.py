@@ -128,6 +128,7 @@ def configuration():
         "SESSION_COOKIE_SECURE": os.getenv("SESSION_COOKIE_SECURE", "false").lower() == "true",
         "SESSION_COOKIE_HTTPONLY": True,
         "SESSION_COOKIE_SAMESITE": os.getenv("SESSION_COOKIE_SAMESITE", "Lax"),
+        "TRUST_PROXY_HEADERS": os.getenv("TRUST_PROXY_HEADERS", "false").lower() == "true",
         "ENABLE_DEMO_SEED": os.getenv("ENABLE_DEMO_SEED", "false").lower() == "true",
         "ENABLE_TEST_LECTURER": os.getenv("ENABLE_TEST_LECTURER", "false").lower() == "true",
         "TEST_LECTURER_EMAIL": os.getenv("TEST_LECTURER_EMAIL", "").strip().lower(),

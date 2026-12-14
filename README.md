@@ -11,10 +11,10 @@ Students browse available lab components, upload their circuit schematic at chec
 ## Key Features
 
 - **Role-Based Web Portals (Student, Lecturer, Staff):** Clean, mobile-first interface with Light and Dark themes, keyboard accessibility, and no-JavaScript form fallbacks.
-- **Self-Service Student RFID Registration:** Verified students without a linked card can open a 60-second registration window from the **RFID Card** page and tap their card at `L01` to bind it automatically without unlocking the door. Staff handle card replacements and removals.
+- **Self-Service Student RFID Registration:** Verified students without a linked card can open a 60-second registration window from the **RFID Card** page and tap their card at `L01` to bind it automatically without unlocking the door. A student who has just verified their email is signed in and sent straight to that page, and the verification email tells them to find locker `L01` first. Staff handle card replacements and removals.
 - **Mandatory Schematic Upload & Review:** Checkout requires one circuit schematic (`PDF`, `PNG`, `JPEG`, or `WebP`, up to 10 MiB). Files are validated by content signature, saved in a private Docker volume outside `static/`, and accessible only to the owning student, assigned lecturer, and eligible staff.
 - **Sequenced Door-Cycle Verification:** The ESP32 controller tracks physical lock feedback (`OPEN` sequence 1 followed by `CLOSED` sequence 2). A completed door cycle, rather than a card tap alone, advances loading and student collection.
-- **Anytime Staff Maintenance & Fault Clearance:** Eligible staff cards can open a healthy, locked `L01` for maintenance (online or offline with NVS audit receipts) without modifying active orders or stock. Unauthorized unlocks trigger an inspection fault that requires staff clearance.
+- **Anytime Staff Maintenance & Fault Clearance:** Eligible staff cards can open a healthy, locked `L01` for maintenance (online or offline with NVS audit receipts) without modifying active orders or stock. Unauthorized unlocks latch an inspection fault; securing the bay releases it once the controller reports healthy and closed, and every breach stays in the audit log.
 - **Multi-Bay Ready Architecture:** The backend supports four bays (`L01` to `L04`). On the single-bay bench, only `L01` is commissioned by default while `L02` to `L04` stay blocked from assignment until physical hardware is wired.
 
 ---
@@ -143,10 +143,10 @@ docker compose up -d --wait web
 
 ```sh
 # Standard unit & application suite
-docker compose run --rm web python -m pytest -v
+docker compose run --rm test python -m pytest -v
 
 # PostgreSQL concurrency & integration suite (disposable test stack only)
-docker compose run --rm -e RUN_PG_CONCURRENCY_TESTS=true web python -m pytest -v -m postgres tests/integration/postgres
+docker compose run --rm -e RUN_PG_CONCURRENCY_TESTS=true test python -m pytest -v -m postgres tests/integration/postgres
 ```
 
 ---

@@ -3,6 +3,7 @@ from pathlib import Path
 from flask import Flask, jsonify
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
+from werkzeug.middleware.proxy_fix import ProxyFix
 from app.config import configuration, validate_configuration
 from app.extensions import db
 
@@ -15,6 +16,8 @@ def create_app(test_config=None):
     if test_config:
         app.config.update(test_config)
     validate_configuration(app.config)
+    if app.config['TRUST_PROXY_HEADERS']:
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
     db.init_app(app)
     from app import models  # noqa: F401
     from app.portal import init_portal

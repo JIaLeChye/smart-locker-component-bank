@@ -66,6 +66,7 @@ Variables are grouped into what you **must configure** and what you can normally
 | `APP_BASE_URL` | `http://localhost:5000` | Public browser origin used inside email links. Set to your real `https://` URL in production. |
 | `SESSION_COOKIE_SECURE` | `false` | Keep `false` on local HTTP; set `true` when serving over HTTPS in production. |
 | `SESSION_COOKIE_SAMESITE` | `Lax` | Cookie SameSite policy. Keep `Lax`. |
+| `TRUST_PROXY_HEADERS` | `false` | Set `true` only when Flask sits behind the Nginx/Caddy reverse proxy in Section 3.3; otherwise every client IP becomes `127.0.0.1` and the login rate limit becomes a global 10 requests/minute. |
 | `POSTGRES_DB` | `component_bank` | PostgreSQL database name. |
 | `POSTGRES_USER` | `component_bank` | PostgreSQL database username. |
 | `POSTGRES_PASSWORD` | `replace-with-local-password` | **Must change.** Generate with Section 1.1. Must stay fixed once the PostgreSQL data volume is initialized. |
@@ -103,7 +104,7 @@ Variables are grouped into what you **must configure** and what you can normally
 | `ESP32_MAX_BODY_BYTES` | `4096` | Maximum allowed JSON payload size (bytes) from the ESP32 controller. |
 | `ESP32_RATE_LIMIT` | `240` | Rate limit ceiling for incoming ESP32 API requests. |
 | `UNLOCK_DURATION_MS` | `1500` | Server-requested relay pulse length (ms). Must not exceed `MAX_UNLOCK_MS` (`3000`) in `config.h`. |
-| `AUTHORIZATION_WINDOW_SECONDS` | `30` | Seconds a student or staff member has to open the bay after a grant. Must match `AUTHORIZATION_WINDOW_MS` (`30000`) in `config.h`. |
+| `AUTHORIZATION_WINDOW_SECONDS` | `30` | Seconds a student or staff member has to open the bay after a grant. Must match `AUTHORIZATION_WINDOW_MS` (`30000`) in `config.h`; for example a bench whose door needs a push uses 120 and `120000`. |
 | `SCHEDULER_ENABLED` | `true` | Enables background jobs for pickup expiry and periodic maintenance tasks. |
 
 #### D. Disposable Local Demo and Test Fixtures (Keep Off in Production)
@@ -114,7 +115,7 @@ Variables are grouped into what you **must configure** and what you can normally
 | `DEMO_PASSWORD` | `replace-with-demo-password` | Password applied to seeded demo accounts when `ENABLE_DEMO_SEED=true`. Replace with a unique local value if enabled. |
 | `SEED_STAFF_NAME` | `Demo Staff` | Display name for the seeded demo staff account. |
 | `SEED_STAFF_ID` | `DEMO-STAFF-001` | Institutional ID for the seeded demo staff account. |
-| `SEED_STAFF_EMAIL` | `staff@example.invalid` | Synthetic email for the seeded demo staff account. |
+| `SEED_STAFF_EMAIL` | `staff@example.com` | Synthetic email for the seeded demo staff account. Must pass email validation, so a reserved TLD such as `.invalid` cannot be used: the account would log in but never receive a password reset. |
 | `ENABLE_TEST_LECTURER` | `false` | Optional local fixture flag for a non-institutional test lecturer account. Keep `false` in production. |
 | `TEST_LECTURER_EMAIL` | *(empty)* | Set an explicit email address outside `@utem.edu.my` only if enabling `ENABLE_TEST_LECTURER=true`. |
 
@@ -279,6 +280,7 @@ Before letting real students or lecturers use a shared server, apply these produ
 
 3. **Reverse Proxy & TLS (Nginx or Caddy):**
    - Terminate HTTPS in front of `http://127.0.0.1:5000`.
+   - Set `TRUST_PROXY_HEADERS=true` so Flask reads the client IP from the proxy instead of seeing `127.0.0.1`; otherwise the login rate limit is shared by every user.
    - Allow request bodies of **at least 11 MiB** (for example `client_max_body_size 11m;` in Nginx) so 10 MiB schematic uploads are not rejected with HTTP 413.
    - **Protect `/api/esp32/`:** Do not expose `/api/esp32/` on the public Internet. Because the current ESP32 sketch uses HTTP, either restrict `/api/esp32/` to a private lab VLAN listener or terminate TLS internally on the locker subnet.
    - Keep PostgreSQL private on the internal Docker network with no host port published.
@@ -547,7 +549,7 @@ Weight checks are advisory: the firmware records up to 16 load-batch weight delt
 - HTTP requests run in a separate worker with 5-second timeouts so Wi-Fi reconnects never block lock or buzzer monitoring.
 - Fresh UUIDs are generated for every scan and physical feedback edge. A two-entry NVS journal stores `OPEN` (sequence 1) and `CLOSED` (sequence 2) in order with bounded retries. Terminal rejections retain the journal, halt delivery, and latch an inspection fault.
 - Replays never pulse the relay twice, and reboots never resume an unlock or fabricate door-completion events.
-- Unauthorized unlocks flash `BREACH!`, sound 4000 Hz, report status without fabricating door events, and latch an inspection fault. Legitimate unlocks display a 30-second countdown followed by a 2700 Hz reminder every 10 seconds.
+- Unauthorized unlocks flash `BREACH!`, sound 4000 Hz, report status without fabricating door events, and latch an inspection fault. Securing the bay releases the latch once the controller reports healthy and closed (`LOCKER_INSPECTION_AUTO_CLEARED`); a controller that still reports fault or halted cannot clear it. Legitimate unlocks display a 30-second countdown followed by a 2700 Hz reminder every 10 seconds.
 - Idle heartbeats report every 15 seconds. **Staff -> Live Lockers** polls every 5 seconds and marks the controller **Offline** after 45 seconds without a valid report.
 
 ### Portal Maintenance Controls (Live Lockers)
@@ -561,7 +563,7 @@ Weight checks are advisory: the firmware records up to 16 load-batch weight delt
 - **Offline fallback:** After at least one clean online heartbeat since boot, if Wi-Fi or the server becomes unreachable before sending an RFID scan, cached server `staff_uids` or `MAINTENANCE_STAFF_UIDS` can trigger a single bounded maintenance unlock. The firmware writes a receipt to NVS (8-receipt queue) before pulsing the relay and syncs it to `/api/esp32/status` on reconnect for single-entry auditing.
 
 ### Local Staff Fault Clearance (Works Offline)
-- With an inspection fault latched, secure the bay closed before tapping. Unlisted cards are denied locally; tapping while unlocked prompts staff to close the bay first.
+- With an inspection fault latched, secure the bay closed: a healthy controller releases the latch on its next report, and staff can still force clearance from **Live Lockers** when the controller keeps reporting fault or halted. Unlisted cards are denied locally; tapping while unlocked prompts staff to close the bay first.
 - Tapping an authorized staff card while locked starts a 15-second inspection window with one bounded relay pulse. Complete recovery by opening and closing the bay, or by tapping the staff card a second time after the pulse finishes while locked. Letting the 15-second window expire leaves the fault latched.
 - On the next clean heartbeat, the controller delivers a `maintenance_clearance_id` receipt to clear the server latch automatically (blocked if an active server session still needs manual reconciliation).
 
@@ -628,8 +630,8 @@ curl -fsS [http://127.0.0.1:5000/health](http://127.0.0.1:5000/health)
 Run inside Docker on a disposable stack:
 
 ```sh
-docker compose run --rm web python -m pytest -v
-docker compose run --rm -e RUN_PG_CONCURRENCY_TESTS=true web python -m pytest -v -m postgres tests/integration/postgres
+docker compose run --rm test python -m pytest -v
+docker compose run --rm -e RUN_PG_CONCURRENCY_TESTS=true test python -m pytest -v -m postgres tests/integration/postgres
 ```
 
 ### 9.2 End-to-End Functional Walkthrough
@@ -637,7 +639,7 @@ docker compose run --rm -e RUN_PG_CONCURRENCY_TESTS=true web python -m pytest -v
 Use a disposable database, Mailpit (or controlled test inboxes), a synthetic schematic file, and test RFID cards:
 
 1. Register a student and a lecturer via their registration pages and verify both emails in Mailpit. Sign in as staff and bind an approved staff card in **Accounts & RFID**.
-2. With `L01` online, locked, and idle, open the student's **RFID Card** page, click **Start Card Registration**, and tap an unbound card within 60 seconds. Confirm OLED and portal report success with **zero relay pulse**. Test timeout and duplicate-card rejection with a second account.
+2. With `L01` online, locked, and idle, open the verification email: it must tell the student to stand at `L01` before clicking. Clicking the link signs the student in and lands on the **RFID Card** page, which arms the 60-second registration window by itself. Tap an unbound card and confirm the OLED and portal report success with **zero relay pulse**. Test timeout and duplicate-card rejection with a second account, and confirm re-registration still works later from **Account -> Manage RFID Card**.
 3. As the student, add components to the cart, select the lecturer, fill project details, and attach a valid `PDF`, `PNG`, `JPEG`, or `WebP` schematic (up to 10 MiB). Confirm omitting the schematic preserves the cart and blocks submission.
 4. As the assigned lecturer, open the request, view/download the schematic, and approve it. Confirm an unrelated account receives `403`/`404` on the schematic URL. On a second request, test rejection and verify reserved stock releases.
 5. In **Packing Queue**, assign `L01`. Before loading, test **Reset / Unassign Bay** in Live Lockers and confirm stock stays reserved. Reassign `L01`, tap the assigned staff card, load the parts, and close the bay. Confirm ready status and email trigger only after the full open/close cycle.
@@ -654,7 +656,7 @@ Complete these checks with **12 V lock coil power disconnected first** until all
 4. Confirm boot/heartbeat payloads report `L01` from hardware feedback and `L02` to `L04` as `UNKNOWN`, and confirm reboots never generate synthetic door events.
 5. Tap an approved `L01` card and verify one bounded pulse (`unlock_ms`); confirm unknown cards, other-locker grants, and API errors never pulse.
 6. Confirm `OPEN` sends sequence 1 and `CLOSED` sends sequence 2 with matching session/locker IDs, and confirm a premature `CLOSED` is rejected.
-7. Leave `L01` unlocked past 30 seconds: confirm countdown, OLED ajar warning, and 2700 Hz reminder operate while Wi-Fi reconnect and weight monitoring continue. Simulate an unauthorized unlock and confirm `BREACH!`, 4000 Hz tone, and latched inspection fault.
+7. Leave `L01` unlocked past 30 seconds: confirm countdown, OLED ajar warning, and 2700 Hz reminder operate while Wi-Fi reconnect and weight monitoring continue. Simulate an unauthorized unlock and confirm `BREACH!`, 4000 Hz tone and the latched inspection fault, then secure the bay and confirm both the tone and the latch clear on the next healthy report.
 8. Disconnect Wi-Fi or stop `web` mid-edge, restore connectivity, and verify the NVS retry queue delivers the original event once. Test reboot with a queued edge and reconcile physically.
 9. Replay a duplicated RFID scan event ID and verify the server replay response never triggers a second unlock pulse.
 10. Verify loading, collection, expired clearance, wrong-locker denial, premature close, weight mismatch/excess, Serial `p`/`c`, and terminal edge rejection (journal halts and retains evidence). Connect 12 V coil power to a loaded bay only after all unloaded checks pass.

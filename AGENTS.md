@@ -10,9 +10,11 @@ Web-based electronic component request, lecturer approval, and RFID Smart Locker
 
 ## Tech Stack and Portability Rules
 
-- Backend: Python 3.12, Flask, SQLAlchemy, Gunicorn (`--workers 1 --threads 4` to avoid duplicate scheduler jobs), Jinja2 with clean mobile-first responsive CSS.
+- Backend: Python 3.12, Flask, SQLAlchemy, Gunicorn (`--workers 1 --threads 4`; keep the single worker because the login and ESP32 rate-limit buckets live in process memory, so extra workers would multiply every limit. The expiry scheduler and the email outbox are already multi-worker safe via a PostgreSQL advisory lock and a `SKIP LOCKED` lease), Jinja2 with clean mobile-first responsive CSS.
 
 - Database: PostgreSQL 17 (`postgres:17-alpine`) in Docker Compose with named volume `/var/lib/postgresql/data`; use SQLite in-memory for `pytest`.
+
+- Dependencies: `requirements.in` and `requirements-dev.in` hold the ranges you edit; the matching `requirements.txt` and `requirements-dev.txt` are `pip-compile` output and pin every transitive dependency. After editing an `.in` file, regenerate both inside a Linux environment (for example the `python:3.12-slim` image) with `pip-compile requirements.in && pip-compile requirements-dev.in`, so the platform-specific wheels match the deployment target. Never hand-edit the generated `.txt` files.
 
 - Email Testing: `axllent/mailpit` container in Docker Compose (SMTP port 1025, Web UI port 8025) for local dev mode, with `.env` toggle to switch to real TLS SMTP for live demos.
 
@@ -68,6 +70,8 @@ Web-based electronic component request, lecturer approval, and RFID Smart Locker
 
   - Requires email verification (verification link or 6-digit OTP) before login/requesting.
 
+  - Verifying a student account signs them in and sends them to the **RFID Card** page with the registration window primed, so the verification email must tell them to be at locker `L01` before they click. Students can re-register or change their card later from **Account -> Manage RFID Card**.
+
 - Lecturer Registration and Single Test Exception:
 
   - Must strictly match `^[a-z0-9._-]+@utem\.edu\.my$` (explicitly reject `@student.utem.edu.my`).
@@ -110,9 +114,11 @@ Web-based electronic component request, lecturer approval, and RFID Smart Locker
 ## Verification and Git Hygiene
 
 - Run tests: `pytest -v`
-- If host Python is unavailable, execute Python, pytest, and scripts inside Docker using `docker compose run --rm web ...` (for example, `docker compose run --rm web pytest -v` or `docker compose run --rm web python scripts/parse_catalog.py`).
+- If host Python is unavailable, execute Python, pytest, and scripts inside Docker using `docker compose run --rm web ...` (for example, `docker compose run --rm test pytest -v` or `docker compose run --rm test python scripts/parse_catalog.py`). Catalogue parsing needs `pdfplumber`, which ships in the `test` image only.
 
 - Start stack: `docker compose up -d --build`
+
+- CI: `.github/workflows/tests.yml` runs the SQLite suite, the PostgreSQL concurrency suite (with a `postgres:17-alpine` service) and a `runtime` image build that asserts `pytest` is absent.
 
 - Never commit `.env`, real credentials, or local database files. Keep `.env.example` synced with all config keys.
 
