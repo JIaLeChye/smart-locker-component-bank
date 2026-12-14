@@ -761,24 +761,24 @@ void drawBand(const char* text, bool fastBlink, uint32_t now) {
   display.setDrawColor(1);
 }
 
-// Circular countdown for the open-door window: outline ring, a thicker progress
-// arc shrinking clockwise from 12 o'clock, and the seconds left in the centre.
+// Circular countdown for the open-door window: only the thick progress arc is
+// drawn (no thin track ring), shrinking clockwise from 12 o'clock, with the
+// seconds left in the centre.
 void drawCountdownRing(uint8_t seconds, float fraction) {
-  const uint8_t cx = 64, cy = 34, r = 17;
-  display.drawCircle(cx, cy, r);
+  const uint8_t cx = 64, cy = 34, r = 17, thickness = 4;
   int sweep = static_cast<int>(fraction * 255.0f);
   if (sweep >= 255) {
-    display.drawCircle(cx, cy, r - 1);
+    for (uint8_t t = 0; t < thickness; ++t) display.drawCircle(cx, cy, r - t);
   } else if (sweep > 0) {
     int end = 64 - sweep;  // 64 = 12 o'clock; angles grow counter-clockwise
-    if (end >= 0) {
-      display.drawArc(cx, cy, r, static_cast<uint8_t>(end), 64);
-      display.drawArc(cx, cy, r - 1, static_cast<uint8_t>(end), 64);
-    } else {
-      display.drawArc(cx, cy, r, 0, 64);
-      display.drawArc(cx, cy, r, static_cast<uint8_t>(end + 256), 255);
-      display.drawArc(cx, cy, r - 1, 0, 64);
-      display.drawArc(cx, cy, r - 1, static_cast<uint8_t>(end + 256), 255);
+    for (uint8_t t = 0; t < thickness; ++t) {
+      uint8_t radius = r - t;
+      if (end >= 0) {
+        display.drawArc(cx, cy, radius, static_cast<uint8_t>(end), 64);
+      } else {
+        display.drawArc(cx, cy, radius, 0, 64);
+        display.drawArc(cx, cy, radius, static_cast<uint8_t>(end + 256), 255);
+      }
     }
   }
   char text[6];
