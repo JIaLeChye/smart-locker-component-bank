@@ -1,5 +1,10 @@
 FROM python:3.12-slim AS base
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+# The python:* tag is only rebuilt periodically: pull Debian security updates
+# (glibc, openssl, libzstd, ...) on top of it at build time.
+RUN apt-get update \
+    && apt-get -y upgrade --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 
 FROM base AS test
