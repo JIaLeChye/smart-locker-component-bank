@@ -675,6 +675,70 @@ void schedule(uint32_t now) {
   if (canScan()) pollCard(now, false);
 }
 
+// ---------------------------------------------------------------------------
+// OLED layout helpers (128 x 64, monochrome)
+// ---------------------------------------------------------------------------
+uint8_t drawCentered(const char* text, const uint8_t* font, uint8_t baseline) {
+  display.setFont(font);
+  uint8_t width = static_cast<uint8_t>(display.getUTF8Width(text));
+  display.drawStr(width < 128 ? (128 - width) / 2 : 0, baseline, text);
+  return width;
+}
+
+// 15 px tall title; falls back to the narrower bold face for long strings.
+void drawTitle(const char* text, uint8_t baseline) {
+  display.setFont(u8g2_font_9x15B_tf);
+  if (display.getUTF8Width(text) <= 124) { drawCentered(text, u8g2_font_9x15B_tf, baseline); return; }
+  display.setFont(u8g2_font_7x13B_tf);
+  if (display.getUTF8Width(text) <= 124) { drawCentered(text, u8g2_font_7x13B_tf, baseline - 1); return; }
+  drawCentered(text, u8g2_font_6x10_tf, baseline - 3);
+}
+
+// Status bar: inverted band with the locker id, product name and Wi-Fi bars.
+void drawHeader() {
+  bool online = WiFi.status() == WL_CONNECTED;
+  display.setDrawColor(1);
+  display.drawRBox(0, 0, 128, 13, 3);
+  display.setDrawColor(0);
+  display.setFont(u8g2_font_7x13B_tf);
+  display.drawStr(4, 11, ACTIVE_LOCKER_ID);
+  display.setFont(u8g2_font_5x7_tf);
+  display.drawStr(27, 10, "SMART LOCKER");
+  static const uint8_t heights[4] = {3, 5, 7, 9};
+  for (uint8_t i = 0; i < 4; ++i) {
+    if (online || i == 0) display.drawBox(111 + i * 4, 11 - heights[i], 3, heights[i]);
+  }
+  if (!online) {
+    display.drawLine(107, 1, 125, 12);
+    display.drawLine(125, 1, 107, 12);
+  }
+  display.setDrawColor(1);
+}
+
+// Alert band: inverted background on the "on" phase, outline on the "off"
+// phase, so the whole strip pulses. fastBlink is the breach cadence.
+void drawBand(const char* text, bool fastBlink, uint32_t now) {
+  bool on = ((now / (fastBlink ? 320U : 700U)) & 1U) == 0;
+  if (on) {
+    display.setDrawColor(1);
+    display.drawRBox(0, 15, 128, 30, 4);
+    display.setDrawColor(0);
+  } else {
+    display.setDrawColor(1);
+    display.drawRFrame(0, 15, 128, 30, 4);
+  }
+  display.setFont(fastBlink ? u8g2_font_9x15B_tf : u8g2_font_7x13B_tf);
+  uint8_t width = static_cast<uint8_t>(display.getUTF8Width(text));
+  if (width > 124) {
+    display.setFont(u8g2_font_6x10_tf);
+    width = static_cast<uint8_t>(display.getUTF8Width(text));
+    display.drawStr((128 - width) / 2, 36, text);
+  } else {
+    display.drawStr((128 - width) / 2, fastBlink ? 38 : 36, text);
+  }
+  display.setDrawColor(1);
+}
+
 void screenAndSound(uint32_t now) {
   bool alarm = (breach && !maintenance) || weight::warning();
   bool showingNotice = now - noticeAt < noticeDuration;
@@ -692,40 +756,53 @@ void screenAndSound(uint32_t now) {
   if (!displayReady || now - lastDisplay < 200) return;
   lastDisplay = now;
   display.clearBuffer();
-  display.setFont(u8g2_font_6x10_tf);
-  display.drawStr(0, 10, WiFi.status() == WL_CONNECTED ? "Wi-Fi connected" : "Wi-Fi offline");
+  display.setDrawColor(1);
+  drawHeader();
+
   if (showingNotice && noticeTop) {
-    display.drawStr(0, 26, noticeTop);
-    if (noticeBottom) display.drawStr(0, 40, noticeBottom);
+    drawTitle(noticeTop, 36);
+    if (noticeBottom && !timedDoor) drawCentered(noticeBottom, u8g2_font_6x10_tf, 53);
   } else if (maintenance) {
-    display.drawStr(0, 26, "Staff maintenance");
-    display.drawStr(0, 40, maintenanceOpened ? "Close to confirm" : "Inspect or tap again");
-    char remaining[22];
-    snprintf(remaining, sizeof(remaining), "%lu s remaining", static_cast<unsigned long>((MAINTENANCE_MS - (now - maintenanceAt) + 999) / 1000));
-    display.drawStr(0, 60, remaining);
+    drawCentered("Staff Maintenance", u8g2_font_7x13B_tf, 28);
+    drawCentered(maintenanceOpened ? "Close to confirm" : "Inspect or tap again", u8g2_font_6x10_tf, 42);
+    uint32_t left = now - maintenanceAt >= MAINTENANCE_MS ? 0 : MAINTENANCE_MS - (now - maintenanceAt);
+    char remaining[12];
+    snprintf(remaining, sizeof(remaining), "%lu s", static_cast<unsigned long>((left + 999) / 1000));
+    drawCentered(remaining, u8g2_font_10x20_tf, 62);
   } else if (anytimeId[0]) {
-    display.drawStr(0, 26, "Staff Maintenance");
-    display.drawStr(0, 40, weight::warning() ? "WEIGHT WARNING!" : anytimeOpened ? "Close door" : "Open locker");
+    drawCentered("Staff Maintenance", u8g2_font_7x13B_tf, 28);
+    drawTitle(weight::warning() ? "WEIGHT WARNING!" : anytimeOpened ? "Close door" : "Open locker", 50);
   } else if (awaitingSessionReconciliation) {
-    display.drawStr(0, 26, "Inspection required");
-    display.drawStr(0, 40, "Check server session");
+    drawBand("Inspection required", false, now);
+    drawCentered("Check server session", u8g2_font_6x10_tf, 58);
   } else if (breach) {
-    if ((now / 500) % 2 == 0) display.drawStr(0, 30, "BREACH!");
-    display.drawStr(0, 45, "Staff tap to clear");
-  } else if (weight::warning()) display.drawStr(0, 30, "WEIGHT WARNING!");
-  else if (journal.fault || journal.halted) {
-    display.drawStr(0, 26, "Inspection required");
-    display.drawStr(0, 40, "Tap staff card");
-  }
-  else {
-    display.drawStr(0, 26, line1);
-    display.drawStr(0, 40, line2);
+    drawBand("BREACH!", true, now);
+    drawCentered("Staff tap to clear", u8g2_font_6x10_tf, 58);
+  } else if (weight::warning()) {
+    drawBand("WEIGHT WARNING", true, now);
+    drawCentered("Check load weight", u8g2_font_6x10_tf, 58);
+  } else if (journal.fault || journal.halted) {
+    drawBand("Inspection required", false, now);
+    drawCentered("Tap staff card", u8g2_font_6x10_tf, 58);
+  } else {
+    drawTitle(line1, 36);
+    if (!timedDoor) drawCentered(line2, u8g2_font_6x10_tf, 53);
   }
   if (timedDoor) {
-    char text[22];
     uint32_t elapsed = now - openedAt;
-    snprintf(text, sizeof(text), "Close in %lu s", static_cast<unsigned long>(elapsed >= DOOR_AJAR_MS ? 0 : (DOOR_AJAR_MS - elapsed + 999) / 1000));
-    display.drawStr(0, 60, ajar ? "LOCK AJAR!" : text);
+    if (ajar) {
+      bool flash = ((now / 300) & 1) == 0;
+      if (flash) {
+        display.drawBox(0, 51, 128, 13);
+        display.setDrawColor(0);
+      }
+      drawCentered("LOCK AJAR!", u8g2_font_6x10_tf, 61);
+      display.setDrawColor(1);
+    } else {
+      char text[22];
+      snprintf(text, sizeof(text), "Close in %lu s", static_cast<unsigned long>((elapsed >= DOOR_AJAR_MS ? 0 : (DOOR_AJAR_MS - elapsed + 999) / 1000)));
+      drawCentered(text, u8g2_font_6x10_tf, 61);
+    }
   }
   display.sendBuffer();
 }
