@@ -59,6 +59,7 @@ constexpr uint32_t WIFI_RECONNECT_MS = 10000;
 constexpr uint32_t LOCK_DEBOUNCE_MS = 250;
 constexpr uint32_t DOOR_AJAR_MS = 30000;
 constexpr uint32_t AJAR_REPEAT_MS = 10000;
+constexpr uint32_t DENY_HOLD_MS = 5000;         // How long a denied scan stays on the OLED
 constexpr uint32_t RFID_POLL_MS = 80;
 constexpr uint32_t RETRY_FIRST_MS = 1000;
 constexpr uint32_t RETRY_MAX_MS = 15000;

@@ -93,6 +93,10 @@ uint32_t anytimeAt, serverStateAt;
 Purpose purpose = Purpose::None;
 char line1[22] = "Present RFID";
 char line2[22] = "L01 bench";
+// A denied scan is shown for DENY_HOLD_MS, then the idle prompt returns.
+char denyTop[22] = "Access denied";
+char denyBottom[22] = "See staff";
+uint32_t denyUntil;
 
 bool save() {
   if (storageReady && store.putBytes("journal", &snapshot, sizeof(snapshot)) == sizeof(snapshot)) return true;
@@ -234,6 +238,7 @@ bool clearInspection(const char* uid, uint32_t now) {
   lastHeartbeat = now - HEARTBEAT_MS;
   strlcpy(line1, "Present RFID", sizeof(line1));
   strlcpy(line2, "L01 bench", sizeof(line2));
+  denyUntil = 0;
   notice(now, nullptr, nullptr, 1800, 300);
   Serial.println(uid ? "Staff maintenance completed" : "Supervised controller clearance applied");
   return true;
@@ -476,6 +481,13 @@ void handleReply(const Reply& reply, uint32_t now) {
     }
   } else {
     if (pendingHazardGeneration != hazardGeneration || journal.fault || journal.halted) return;
+    if (reply.outcome == Outcome::Deny) {
+      if (reply.line1[0]) strlcpy(denyTop, reply.line1, sizeof(denyTop));
+      if (reply.line2[0]) strlcpy(denyBottom, reply.line2, sizeof(denyBottom));
+      denyUntil = now + DENY_HOLD_MS;
+      return;
+    }
+    denyUntil = 0;
     if (reply.line1[0]) strlcpy(line1, reply.line1, sizeof(line1));
     if (reply.line2[0]) strlcpy(line2, reply.line2, sizeof(line2));
     if (reply.locker != activeLocker || now - scanAt >= SCAN_MAX_AGE_MS) return;
@@ -785,8 +797,9 @@ void screenAndSound(uint32_t now) {
     drawBand("Inspection required", false, now);
     drawCentered("Tap staff card", u8g2_font_6x10_tf, 58);
   } else {
-    drawTitle(line1, 36);
-    if (!timedDoor) drawCentered(line2, u8g2_font_6x10_tf, 53);
+    bool denied = denyUntil && static_cast<int32_t>(now - denyUntil) < 0;
+    drawTitle(denied ? denyTop : line1, 36);
+    if (!timedDoor) drawCentered(denied ? denyBottom : line2, u8g2_font_6x10_tf, 53);
   }
   if (timedDoor) {
     uint32_t elapsed = now - openedAt;
