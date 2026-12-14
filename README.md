@@ -150,14 +150,17 @@ docker compose run --rm test python -m pytest -v
 docker compose run --rm -e RUN_PG_CONCURRENCY_TESTS=true test python -m pytest -v -m postgres tests/integration/postgres
 ```
 
-**Continuous integration:** [`.github/workflows/tests.yml`](.github/workflows/tests.yml) runs on every push and pull request (and can be started manually via *Run workflow*).
+**Continuous integration:** two GitHub Actions workflows run on every push and pull request (both can be started manually with *Run workflow*).
+
+[`.github/workflows/tests.yml`](.github/workflows/tests.yml):
 
 | Job | What it does |
 | --- | --- |
 | `unit` | installs `requirements-dev.txt`, byte-compiles the sources, runs the SQLite suite |
 | `postgres` | starts `postgres:17-alpine`, applies every migration to an empty database, then runs the concurrency suite |
-| `firmware` | installs Arduino CLI, ESP32 core 3.3.12 and the four libraries, copies `config.example.h` to `config.h`, and compiles `firmware/esp32_locker` plus `firmware/calibrate_load` |
 | `image` | builds the `runtime` Docker target and asserts that `pytest` is **not** importable in it |
+
+[`.github/workflows/firmware.yml`](.github/workflows/firmware.yml) runs only when `firmware/**` (or the workflow file) changes: installs Arduino CLI, ESP32 core 3.3.12 and the four libraries, copies `config.example.h` to `config.h`, and compiles `firmware/esp32_locker` plus `firmware/calibrate_load`. It caches the core, the libraries and arduino-cli's build cache (`~/.cache/arduino`), so warm builds take about 30 s per sketch instead of a multi-minute cold compile.
 
 ---
 

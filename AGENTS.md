@@ -118,7 +118,7 @@ Web-based electronic component request, lecturer approval, and RFID Smart Locker
 
 - Start stack: `docker compose up -d --build`
 
-- CI: `.github/workflows/tests.yml` (push / PR / manual) runs four jobs: `unit` (SQLite suite + `compileall`), `postgres` (migrations on an empty `postgres:17-alpine` service DB, then the concurrency suite), `firmware` (Arduino CLI + ESP32 core 3.3.12 + MFRC522/U8g2/HX711/ArduinoJson from the example config: compiles `esp32_locker` and `calibrate_load`) and `image` (runtime build asserts `pytest` is absent). Permissions are read-only and superseded runs on the same ref are cancelled.
+- CI: two workflows (push / PR / manual, read-only permissions, superseded runs cancelled, per-job timeouts). `.github/workflows/tests.yml` runs three jobs: `unit` (SQLite suite + `compileall`), `postgres` (migrations on an empty `postgres:17-alpine` service DB, then the concurrency suite) and `image` (runtime build asserts `pytest` is absent). `.github/workflows/firmware.yml` is path-filtered to `firmware/**` and compiles `esp32_locker` + `calibrate_load` with Arduino CLI, ESP32 core 3.3.12 and MFRC522/U8g2/HX711/ArduinoJson from `config.example.h`; its cache includes `~/.cache/arduino` (build cache) — without that every run is a cold multi-minute ESP32 compile.
 
 - Never commit `.env`, real credentials, or local database files. Keep `.env.example` synced with all config keys.
 - Versioning: the repository-root `VERSION` file is the single source of truth (shown in `/health` and the footer via `app/version.py`); keep `firmware/esp32_locker/version.h` in step. To cut a release bump both, add a `CHANGELOG.md` entry, commit, then `git tag -a v<version> -m "v<version>"`.
