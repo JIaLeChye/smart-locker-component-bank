@@ -97,7 +97,7 @@ Web-based electronic component request, lecturer approval, and RFID Smart Locker
 ## ESP32 Firmware Pin Safety Rules (Phase 5)
 
 - Bench hardware is one locker, `ACTIVE_LOCKER_ID=L01`; preserve the four-bay backend (`L01`–`L04`) for future expansion. Unpopulated slots report `UNKNOWN`. Full wiring is at the top of `esp32_locker.ino` and in `docs/deployment.md`.
-- Fixed bench pins: MFRC522 VSPI SCK/MISO/MOSI 18/19/23, CS 5, RST 4; U8g2 SH1106 (or SSD1306) OLED SDA 22/SCL 21, address `0x3C`; relay 13; built-in lock status switch 14 (`INPUT_PULLUP`); passive buzzer 27; HX711 DAT 32/CLK 33.
+- SPI pins come from `firmware/esp32_locker/config.h` (not hard-coded). `config.example.h` defaults: MFRC522 SCK/MISO/MOSI 18/19/23, CS 5, RST 4. The current bench uses SCK 16, MISO 2, MOSI 4, CS 17, RST 15 (MISO/RST are strapping pins — the first thing to move if uploads or boot misbehave). Fixed on the board: U8g2 SH1106 (or SSD1306) OLED SDA 22/SCL 21, address `0x3C`; relay 13; built-in lock status switch 14 (`INPUT_PULLUP`); passive buzzer 27; HX711 DAT 32/CLK 33.
 - Relay defaults active HIGH (`RELAY_ACTIVE_LOW=false`); drive OFF before OUTPUT and use external inactive bias during reset. Switch defaults LOW locked/HIGH unlocked (`UNLOCKED_IS_LOW=false`). Verify actual hardware polarity before coil power.
 - Use `firmware/calibrate_load` to measure counts per gram and set `CAL_FACTOR`; see deployment guide. Physical bench checks and Raspberry Pi 5 ARM64 deployment remain hardware-pending.
 

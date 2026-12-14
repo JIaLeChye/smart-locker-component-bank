@@ -405,8 +405,8 @@ Type `exit()` to leave the shell, sign in on the portal under the **Staff** role
 
 | Device / Function | ESP32 GPIO | Wiring and Safety Requirement |
 | --- | ---: | --- |
-| MFRC522 SCK / MISO / MOSI | 18 / 19 / 23 | VSPI; power MFRC522 from **3.3 V**, never 5 V |
-| MFRC522 CS (SDA) / RST | 5 / 4 | SPI chip select and reset; IRQ unused |
+| MFRC522 SCK / MISO / MOSI | 18 / 19 / 23 (defaults) | Set in `config.h` (`SPI_SCK_PIN` / `SPI_MISO_PIN` / `SPI_MOSI_PIN`). The current bench uses **16 / 2 / 4**. VSPI; power MFRC522 from **3.3 V**, never 5 V |
+| MFRC522 CS (SDA) / RST | 5 / 4 (defaults) | Set in `config.h` (`SS_PIN` / `RST_PIN`). The current bench uses **17 / 15**. SPI chip select and reset; IRQ unused |
 | SH1106 / SSD1306 OLED SDA / SCL | 22 / 21 | Bench pin swap; U8g2, address `0x3C`, 128x64, native 3.3 V with pull-ups to 3.3 V |
 | L01 Relay IN | 13 | 3.3 V-compatible input, active HIGH by default; external inactive bias during reset |
 | Built-in Lock Status Switch | 14 | `INPUT_PULLUP`, isolated dry contact to GND; LOW = locked, HIGH = unlocked by default |
@@ -419,6 +419,8 @@ Type `exit()` to leave the shell, sign in on the portal under the **Staff** role
 - Use relay contacts rated for the DC inductive load, and keep coil return current completely off ESP32 ground traces.
 - Never connect 12 V coil power or 5 V logic directly to any ESP32 GPIO pin. The lock status switch pair must be isolated dry contacts.
 - Verify `RELAY_ACTIVE_LOW` and `UNLOCKED_IS_LOW` with **12 V coil power disconnected** first. Strapping/flash pins (GPIO 0, 2, 12, 15, and 6 to 11) are never used for lock outputs.
+
+The MFRC522 SPI pins are configurable per unit in `config.h` (`SPI_SCK_PIN`, `SPI_MISO_PIN`, `SPI_MOSI_PIN`, `SS_PIN`, `RST_PIN`); `config.example.h` keeps the reference defaults above and `config.h` is local and gitignored. On the current bench MISO is GPIO 2 and RST is GPIO 15 — both are boot strapping pins. They work on this unit, but move those two first if a board fails to boot or upload.
 
 The firmware maps physical hardware to `ACTIVE_LOCKER_ID="L01"`. Unpopulated `L02` to `L04` always report `UNKNOWN`. A grant for another locker displays its server message on the OLED without pulsing `L01`.
 
@@ -542,6 +544,34 @@ Keep the default GPIO numbers if you followed the wiring table in Section 6.1. V
 **Calibrating from the portal (no re-flash):** sign in as staff and open **Live Lockers**. With the bay online, closed and healthy, click **Calibrate: tare** with the platform empty, then place the known mass and submit **Calibrate: apply mass** with its weight in grams. Both are one-time controller commands: the controller computes the factor, stores it (with the zero point) in NVS, and returns it; the card then shows `Stored factor`. An unknown phone or a re-flash does not lose the calibration. The portal buttons are hidden whenever the bay is not command-ready (offline, faulted, open, in a session, or a command is already pending).
 
 Weight checks are advisory: the firmware records up to 16 load-batch weight deltas in NVS without boot-taring a loaded locker. A mismatch, excess removal, or failed settling triggers a 4000 Hz warning and reports an advisory `weight_warning` badge in Live Lockers without undoing a confirmed door event. In Serial Monitor, send `p` to print local status/weights (no secrets printed) or `c` to clear the local weight warning while locked with no active session.
+
+### 6.6 Serial Console Diagnostics and OLED States
+
+With Serial Monitor open at 115200 baud, these single-letter commands work while the bay is idle:
+
+| Command | Output |
+| --- | --- |
+| `p` | `locker=L01 unlocked=0 pending=0 fault=0 halted=0`, then `fault_reason=...`, `wifi=<status> ssid=<ssid> ip=<ip> rssi=<dBm>`, `bssid=... channel=...` and the weight block |
+| `w` | Wi-Fi scan from the ESP32's point of view: `'SSID' rssi=-42 ch=6 bssid=...`; hidden networks are flagged `(hidden)`. `scan=-2` means the scan could not run this time (for example while the station is reconnecting) — retry. |
+| `c` | Clears the local weight warning (locked, no active session) |
+
+`fault_reason` is persisted in NVS (`fault-why`) and survives reboots, so after a fault latch it still tells you why. It is reset to `(none)` when a staff card (or the portal) clears the inspection. `wifi=3` means the controller is associated with the SSID shown; it does **not** mean the server at `SERVER_BASE_URL` is reachable — on the bench the PC may be on a different network or the server IP may have changed.
+
+OLED states (128x64, redrawn every 200 ms; the header shows the locker id, `SMART LOCKER` and Wi-Fi bars, crossed out when offline):
+
+| State | Screen |
+| --- | --- |
+| Idle | `Present RFID` / `L01 bench` |
+| Scan notice | title + detail from the reply (e.g. `COLLECT: L01` / `Open then close`) |
+| Denied scan | server reason, e.g. `Card not registered` / `See staff`, held for `DENY_HOLD_MS` (5 s) then back to idle |
+| Door open | thick circular countdown arc (4 px, `DOOR_AJAR_MS` = 30 s) with the seconds left in the centre and `Close the door`; after the timeout a flashing `LOCK AJAR!` panel |
+| Door closed (clean) | `Loading complete` / `Ready for pickup`, `Collection complete` / `Thank you`, `Bay cleared`, `Maintenance complete` for 2.5 s, then idle |
+| Staff maintenance window | title, hint and remaining seconds (10x20) |
+| Any staff maintenance tap | `Staff Maintenance` + `Open locker` / `Close door` |
+| Latch fault / halted | blinking band `Inspection required` + `Tap staff card` |
+| Session mismatch | blinking band `Inspection required` + `Check server session` |
+| Breach | fast-blinking (320 ms) inverted band `BREACH!` + `Staff tap to clear` |
+| Weight warning | blinking band `WEIGHT WARNING` + `Check load weight` |
 
 ---
 
