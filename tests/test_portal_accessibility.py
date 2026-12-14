@@ -10,6 +10,7 @@ def test_registration_failure_keeps_linked_inline_errors(app):
         'institutional_id': 'B12345',
         'email': 'different@student.utem.edu.my',
         'password': 'test-password-123',
+        'password_confirm': 'test-password-123',
         'consent': 'yes',
     })
     assert result.status_code == 400

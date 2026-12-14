@@ -3,7 +3,8 @@
 {% set identity_error = view == 'register' and form_error and form_error.startswith('Check your official email') %}
 {% set consent_error = view == 'register' and form_error and form_error.startswith('Consent and a password') %}
 {% set email_error = identity_error or (view == 'resend' and form_error) %}
-{% set issues = ([('auth-name', 'Full name'), ('auth-id', 'Matric / staff ID')] if identity_error else []) + ([('auth-email', 'Email')] if email_error else []) + ([('auth-password', 'Password')] if consent_error else []) + ([('auth-consent', 'Consent')] if consent_error and not fields.get('consent') else []) %}
+{% set confirm_error = view == 'register' and form_error and form_error.startswith('The passwords do not match') %}
+{% set issues = ([('auth-name', 'Full name'), ('auth-id', 'Matric / staff ID')] if identity_error else []) + ([('auth-email', 'Email')] if email_error else []) + ([('auth-password', 'Password')] if consent_error else []) + ([('auth-password-confirm', 'Retype password')] if confirm_error else []) + ([('auth-consent', 'Consent')] if consent_error and not fields.get('consent') else []) %}
 {% set split = view in ['login', 'register'] %}
 {% if split %}
 <div class="auth-split">
@@ -16,9 +17,9 @@
     <p>Request electronic components, get lecturer approval, and collect them from a smart locker opened with your student card.</p>
     {% endif %}
     <ul class="auth-points">
-      <li><span class="auth-point-role">Students</span><span>Use your matric number <code>@student.utem.edu.my</code> address to sign in or create an account.</span></li>
-      <li><span class="auth-point-role">Lecturers</span><span>Use your <code>@utem.edu.my</code> address to review and approve student requests.</span></li>
-      <li><span class="auth-point-role">Staff</span><span>Use the account created for you by component-bank staff. Staff cannot self-register.</span></li>
+      <li><span class="auth-point-role">Students</span><span>Signup/login to borrow components. Use <code>@student.utem.edu.my</code>.</span></li>
+      <li><span class="auth-point-role">Lecturers</span><span>Signup/login to approve and review student requests. Use <code>@utem.edu.my</code>.</span></li>
+      <li><span class="auth-point-role">Staff</span><span>Login to manage the component bank and get inventory updates. Use <code>@utem.edu.my</code>.</span></li>
     </ul>
     <p class="muted">There is no portal to choose — the system reads your role from your account.</p>
   </aside>
@@ -50,6 +51,8 @@
     {{ field_error('auth-password-error', 'Check that your password uses 8–256 characters.' if consent_error) }}
   {% endif %}
   {% if view == 'register' %}
+    <label>Retype password<input id="auth-password-confirm" name="password_confirm" type="password" autocomplete="new-password" aria-describedby="auth-password-hint{{ ' auth-password-confirm-error' if confirm_error }}"{% if confirm_error %} aria-invalid="true"{% endif %} required></label>
+    {{ field_error('auth-password-confirm-error', 'The passwords do not match.' if confirm_error) }}
     <p class="muted" id="auth-password-hint">Use 8–256 characters.</p>
     <p id="pdpa-notice">PDPA 2010 consent: Your full name, matric/staff ID, email, password hash and optional 13.56 MHz RFID UID are used only for account verification, component requests, lecturer approval and secure locker collection. Necessary security metadata and transaction records are retained for accountability. Do not provide phone, address or identity-card details.</p>
     <label class="checkbox-field"><input id="auth-consent" type="checkbox" name="consent" value="yes" aria-describedby="pdpa-notice{{ ' auth-consent-error' if consent_error and not fields.get('consent') }}"{% if consent_error and not fields.get('consent') %} aria-invalid="true"{% endif %}{% if fields.get('consent') %} checked{% endif %} required> I understand and consent to this data purpose.</label>

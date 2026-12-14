@@ -115,7 +115,7 @@ def test_registration_validation_preserves_only_safe_fields(app):
     path = '/register'
     data = dict(csrf_token=csrf(client, path), role='lecturer', full_name='A < B',
                 institutional_id='LT123', email='EXAMPLE@utem.edu.my', consent='yes',
-                password='Short1!', current_password='not-for-display')
+                password='Short1!', password_confirm='Short1!', current_password='not-for-display')
     response = client.post(path, data=data)
     assert response.status_code == 400
     assert b'value="A &lt; B"' in response.data
@@ -127,7 +127,11 @@ def test_registration_validation_preserves_only_safe_fields(app):
     assert b'minlength="8" maxlength="256"' in response.data
     assert client.post(path, data=dict(data, password='x' * 257)).status_code == 400
     assert client.post(path, data=dict(data, password='Lect123!', consent='')).status_code == 400
-    assert client.post(path, data=dict(data, password='Lect123!')).location == '/login'
+    mismatch = client.post(path, data=dict(data, password='Lect123!', password_confirm='Different1!'))
+    assert mismatch.status_code == 400
+    assert b'The passwords do not match' in mismatch.data
+    assert b'href="#auth-password-confirm"' in mismatch.data and b'id="auth-password-confirm-error"' in mismatch.data
+    assert client.post(path, data=dict(data, password='Lect123!', password_confirm='Lect123!')).location == '/login'
     user = db.session.scalar(db.select(User).filter_by(email='example@utem.edu.my'))
     assert user.check_password('Lect123!') and user.email_verified_at is None
 

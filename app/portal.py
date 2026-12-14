@@ -83,6 +83,7 @@ def register():
         identity = request.form.get('institutional_id', '').strip()
         name = request.form.get('full_name', '').strip()
         password = request.form.get('password', '')
+        password_confirm = request.form.get('password_confirm', '')
         consent = request.form.get('consent') == 'yes'
         fields = dict(email=email, institutional_id=identity, full_name=name, consent=consent)
         context = dict(view='register', fields=fields)
@@ -93,6 +94,8 @@ def register():
             return page('Register', **context, form_error='Check your official email, name and matric/staff ID.'), 400
         if not 8 <= len(password) <= 256 or not consent:
             return page('Register', **context, form_error='Consent and a password of 8–256 characters are required.'), 400
+        if password != password_confirm:
+            return page('Register', **context, form_error='The passwords do not match. Retype both passwords.'), 400
         user = User(full_name=name, institutional_id=identity.upper(), email=email, role=role)
         user.set_password(password)
         db.session.add(user)

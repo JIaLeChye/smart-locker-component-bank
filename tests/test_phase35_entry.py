@@ -34,6 +34,7 @@ def test_register_page_has_no_role_selector_and_explains_auto_detection(app):
     assert '@student.utem.edu.my' in html and '@utem.edu.my' in html
     assert 'Staff accounts are created by component-bank staff' in html
     assert 'name="role"' not in html and 'Account role' not in html
+    assert 'name="password_confirm"' in html and 'Retype password' in html
 
 
 def test_registration_role_comes_from_the_email_domain(app):
@@ -46,7 +47,7 @@ def test_registration_role_comes_from_the_email_domain(app):
 
 def test_register_infers_student_and_lecturer_roles(app):
     client = app.test_client()
-    base = dict(full_name='New User', password='test-password-123', consent='yes')
+    base = dict(full_name='New User', password='test-password-123', password_confirm='test-password-123', consent='yes')
     response = client.post('/register', data=dict(base, csrf_token=csrf(client, '/register'),
                                                   institutional_id='NEW1', email='new1@student.utem.edu.my'))
     assert response.status_code == 302 and response.location == '/login'
@@ -60,7 +61,7 @@ def test_register_infers_student_and_lecturer_roles(app):
 def test_staff_email_cannot_self_register(app):
     client = app.test_client()
     data = dict(csrf_token=csrf(client, '/register'), full_name='Not Staff', institutional_id='X1',
-                email='not-staff@example.com', password='test-password-123', consent='yes')
+                email='not-staff@example.com', password='test-password-123', password_confirm='test-password-123', consent='yes')
     response = client.post('/register', data=data)
     assert response.status_code == 400
     assert b'Staff accounts are created by component-bank staff' in response.data
@@ -81,7 +82,7 @@ def test_tailored_register_and_cart_shell(app, setup):
     client = app.test_client()
     response = client.post('/register', data=dict(csrf_token=csrf(client, '/register'), full_name='New Student',
                                                   institutional_id='NEW', email='new@student.utem.edu.my',
-                                                  password='test-password-123', consent='yes'))
+                                                  password='test-password-123', password_confirm='test-password-123', consent='yes'))
     assert response.status_code == 302
     assert db.session.execute(db.select(User).filter_by(email='new@student.utem.edu.my')).scalar_one().role == Role.STUDENT
     signed(client, setup[0])

@@ -79,7 +79,7 @@ def test_email_rules(app, role, email, identity, expected):
 def test_verification_registration_single_use(app):
     client = app.test_client()
     token = csrf(client, '/register')
-    response = client.post('/register', data=dict(csrf_token=token, role='student', email=' NEW@student.utem.edu.my ', institutional_id='NEW', full_name='New Student', password='test-password-123', consent='yes'))
+    response = client.post('/register', data=dict(csrf_token=token, role='student', email=' NEW@student.utem.edu.my ', institutional_id='NEW', full_name='New Student', password='test-password-123', password_confirm='test-password-123', consent='yes'))
     assert response.status_code == 302
     user = db.session.execute(db.select(User).filter_by(email='new@student.utem.edu.my')).scalar_one()
     assert not user.email_verified_at
@@ -199,6 +199,7 @@ def test_rbac_csrf_ownership_and_toggle(app, setup):
     response = client.post('/register', data={'csrf_token': csrf(client, '/register'), 'role': 'staff',
                                                'full_name': 'Sneaky Staff', 'institutional_id': 'X1',
                                                'email': 'sneaky@example.com', 'password': 'test-password-123',
+                                               'password_confirm': 'test-password-123',
                                                'consent': 'yes'})
     assert response.status_code == 400
     assert db.session.scalar(db.select(User).filter_by(email='sneaky@example.com')) is None
