@@ -4,6 +4,26 @@
 {% set consent_error = view == 'register' and form_error and form_error.startswith('Consent and a password') %}
 {% set email_error = identity_error or (view == 'resend' and form_error) %}
 {% set issues = ([('auth-name', 'Full name'), ('auth-id', 'Matric / staff ID')] if identity_error else []) + ([('auth-email', 'Email')] if email_error else []) + ([('auth-password', 'Password')] if consent_error else []) + ([('auth-consent', 'Consent')] if consent_error and not fields.get('consent') else []) %}
+{% set split = view in ['login', 'register'] %}
+{% if split %}
+<div class="auth-split">
+  <aside class="auth-intro" aria-label="About the component bank">
+    <p class="auth-eyebrow">FTKEK · Universiti Teknikal Malaysia Melaka</p>
+    <h2>Smart Locker Component Bank</h2>
+    {% if view == 'register' %}
+    <p>Create your account with your official university email address. Your role is detected automatically from the address you use.</p>
+    {% else %}
+    <p>Request electronic components, get lecturer approval, and collect them from a smart locker opened with your student card.</p>
+    {% endif %}
+    <ul class="auth-points">
+      <li><span class="auth-point-role">Students</span><span>Use your matric number <code>@student.utem.edu.my</code> address to sign in or create an account.</span></li>
+      <li><span class="auth-point-role">Lecturers</span><span>Use your <code>@utem.edu.my</code> address to review and approve student requests.</span></li>
+      <li><span class="auth-point-role">Staff</span><span>Use the account created for you by component-bank staff. Staff cannot self-register.</span></li>
+    </ul>
+    <p class="muted">There is no portal to choose — the system reads your role from your account.</p>
+  </aside>
+  <div class="auth-panel">
+{% endif %}
 {% if token_unavailable %}
 <div class="card auth-card">{{ error_summary(form_error) }}</div>
 {% else %}
@@ -49,3 +69,7 @@
     {% if view == 'verify' %}<a href="{{ url_for('portal.resend') }}">Resend verification email</a>{% endif %}
   {% endif %}
 </nav>
+{% if split %}
+  </div>
+</div>
+{% endif %}
