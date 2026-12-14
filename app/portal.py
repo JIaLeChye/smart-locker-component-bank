@@ -24,6 +24,7 @@ from app.services import schematic_storage
 from app.services.bays import is_assignable, is_commissioned
 from app.services.presence import display as display_presence, fresh
 from app.services import maintenance
+from app.services import commands
 from app.services.csv_tools import FIELDS, parse_csv, export_csv
 
 bp = Blueprint('portal', __name__)
@@ -56,7 +57,8 @@ def issue_verification(user):
     token = VerificationToken(user_id=user.id, token_hash=hashlib.sha256(secret.encode()).hexdigest(),
         expires_at=now() + timedelta(seconds=int(current_app.config['VERIFICATION_TOKEN_SECONDS'])))
     db.session.add(token)
-    enqueue(f'verify:{token_id}', user.id, 'verification', {'token_id': token_id})
+    enqueue(f'verify:{token_id}', user.id, 'verification',
+            {'token_id': token_id, 'locker': current_app.config['ESP32_READER_LOCKER_ID']})
 
 
 @bp.route('/register', methods=['GET', 'POST'])
@@ -203,15 +205,22 @@ def reset_password(token_id, secret):
     return page('Reset password', **context)
 
 
+@bp.get('/account')
+@roles(Role.STUDENT, Role.LECTURER, Role.STAFF)
+def account():
+    enrollment = None
+    if g.user.role == Role.STUDENT:
+        from app.services.rfid_enrollment import student_operation
+        enrollment, status = student_operation(g.user, 'status')
+        if status != 200:
+            enrollment = None
+    return page('Account', view='account', enrollment=enrollment)
+
+
 @bp.route('/account/password', methods=['GET', 'POST'])
 @roles(Role.STUDENT, Role.LECTURER, Role.STAFF)
 def password_change():
-    return_endpoint, return_label = {
-        Role.STUDENT: ('portal.catalogue', 'Back to catalogue'),
-        Role.LECTURER: ('portal.lecturer', 'Back to requests'),
-        Role.STAFF: ('portal.staff', 'Back to staff operations'),
-    }[g.user.role]
-    return_url = url_for(return_endpoint)
+    return_url, return_label = url_for('portal.account'), 'Back to Account'
     context = dict(view='password', return_url=return_url, return_label=return_label)
     if request.method == 'POST':
         user = locked(User, g.user.id)
@@ -254,6 +263,13 @@ def verify(token_id, secret):
     ).values(used_at=consumed))
     user.email_verified_at = consumed
     db.session.commit()
+    if user.role == Role.STUDENT:
+        # Students continue straight to card enrolment: the verification link is
+        # single-use and proves mailbox ownership, so a session is safe here.
+        session.clear()
+        session['user_id'] = user.id
+        flash('Email verified. Last step: tap your card at the locker reader.')
+        return redirect(url_for('portal.student_rfid', enroll=1))
     flash('Email verified. You may now log in.')
     return redirect(url_for('portal.login', entry_role=user.role.value))
 
@@ -454,7 +470,8 @@ def student_rfid():
     enrollment, status = student_operation(g.user, 'status')
     if status != 200:
         abort(status)
-    response = Response(page('RFID Card', view='student_rfid', enrollment=enrollment))
+    response = Response(page('RFID Card', view='student_rfid', enrollment=enrollment,
+                             enroll=request.args.get('enroll') == '1'))
     response.cache_control.no_store = True
     return response
 
@@ -651,6 +668,13 @@ def live_lockers(lockers):
     device = display_presence(presence, clock)
     command = db.session.get(LockerFaultClearance, presence.device_id) if presence else None
     active = maintenance.active_bays()
+    live_sessions = {}
+    for row in db.session.execute(db.select(AccessSession).where(
+            AccessSession.state.in_((AccessState.AUTHORIZED, AccessState.OPENED)))).scalars():
+        deadline = row.authorization_deadline
+        deadline = deadline.replace(tzinfo=timezone.utc) if deadline.tzinfo is None else deadline
+        live_sessions[row.locker_id] = '{} · {} · {}s left'.format(
+            row.purpose.value, row.state.value.lower(), max(0, int((deadline - clock).total_seconds())))
     reservations = dict(db.session.execute(db.select(LockerAssignment.locker_id, LockerAssignment.id)
         .where(LockerAssignment.released_at.is_(None))).all())
     cards = []
@@ -665,13 +689,25 @@ def live_lockers(lockers):
             door_label=DOOR_STATE_LABELS[door],
             lock_label={DoorState.CLOSED: 'Locked', DoorState.OPEN: 'Unlocked'}.get(observed if commissioned else None, 'Unknown'),
             inspection_fault=locker.inspection_fault, weight_warning=locker.weight_warning,
+            session_label=live_sessions.get(locker.id, 'No active session'),
             reset_url=url_for('portal.reset_bay', identity=reset_id, tab='lockers') if reset_id else None,
             clear_url=url_for('portal.clear_bay_fault', identity=locker.id)
                 if (locker.inspection_fault and device['fault'] is False and device['halted'] is False
                     and locker.id not in active and maintenance.recently_locked(presence, locker, clock)) else None,
             controller_clear_url=url_for('portal.request_controller_clearance', identity=locker.id)
                 if maintenance.can_queue(presence, locker, command, active, clock) else None,
-            controller_clear_pending=bool(maintenance.current(command, clock) and command.locker_id == locker.id)))
+            controller_clear_pending=bool(maintenance.current(command, clock) and command.locker_id == locker.id),
+            weight_check_enabled=locker.weight_check_enabled,
+            weight_check_label='ON' if locker.weight_check_enabled else 'OFF',
+            weight_check_url=url_for('portal.weight_check', identity=locker.id),
+            open_url=url_for('portal.open_bay', identity=locker.id),
+            tare_url=url_for('portal.weight_tare', identity=locker.id),
+            calibrate_url=url_for('portal.weight_calibrate', identity=locker.id),
+            cal_factor=locker.cal_factor,
+            command_pending=(presence is not None and commands.outstanding(presence.device_id, clock) is not None),
+            command_ready=(commissioned and device['online'] and device['fault'] is False
+                           and device['halted'] is False and locker.id not in active
+                           and maintenance.recently_locked(presence, locker, clock))))
     return dict(device=device, lockers=cards)
 
 
@@ -716,7 +752,8 @@ def staff():
         packing=db.session.execute(db.select(ComponentRequest, LockerAssignment, Locker)
             .outerjoin(LockerAssignment, (LockerAssignment.request_id == ComponentRequest.id) & LockerAssignment.released_at.is_(None))
             .outerjoin(Locker, Locker.id == LockerAssignment.locker_id)
-            .where(ComponentRequest.status == RequestStatus.APPROVED_PENDING_PACKING)
+            .where(ComponentRequest.status.in_((RequestStatus.APPROVED_PENDING_PACKING,
+                                                RequestStatus.LOADING_IN_PROGRESS)))
             .order_by(ComponentRequest.id)).all() if tab == 'packing' else [],
         recoveries=db.session.execute(db.select(ComponentRequest, LockerAssignment, Locker)
             .join(LockerAssignment, LockerAssignment.request_id == ComponentRequest.id)
@@ -771,6 +808,75 @@ def request_controller_clearance(identity):
     maintenance.queue(g.user, current_app.config['ESP32_DEVICE_ID'], locker, now())
     db.session.commit()
     flash(f'Controller clearance requested for {locker.code}. Wait for a clean report; if it stays faulted, reconcile the controller before trying again.')
+    return redirect(url_for('portal.staff', tab='lockers'))
+
+
+@bp.post('/staff/lockers/<int:identity>/open')
+@roles(Role.STAFF)
+def open_bay(identity):
+    from flask import current_app
+    locker = locked(Locker, identity)
+    if locker is None:
+        abort(404)
+    try:
+        commands.queue_open(g.user, current_app.config['ESP32_DEVICE_ID'], locker, now())
+        db.session.commit()
+        flash(f'Open command queued for {locker.code}. The controller unlocks within one heartbeat.')
+    except ValueError as exc:
+        db.session.rollback()
+        flash(str(exc))
+    return redirect(url_for('portal.staff', tab='lockers'))
+
+
+@bp.post('/staff/lockers/<int:identity>/tare')
+@roles(Role.STAFF)
+def weight_tare(identity):
+    from flask import current_app
+    locker = locked(Locker, identity)
+    if locker is None:
+        abort(404)
+    try:
+        commands.queue_tare(g.user, current_app.config['ESP32_DEVICE_ID'], locker, now())
+        db.session.commit()
+        flash(f'Tare queued for {locker.code}. Keep the platform empty until the controller confirms.')
+    except ValueError as exc:
+        db.session.rollback()
+        flash(str(exc))
+    return redirect(url_for('portal.staff', tab='lockers'))
+
+
+@bp.post('/staff/lockers/<int:identity>/calibrate')
+@roles(Role.STAFF)
+def weight_calibrate(identity):
+    from flask import current_app
+    locker = locked(Locker, identity)
+    if locker is None:
+        abort(404)
+    try:
+        grams = float(request.form.get('grams', ''))
+    except (TypeError, ValueError):
+        raise ValueError('Enter the known mass in grams.')
+    try:
+        commands.queue_calibrate(g.user, current_app.config['ESP32_DEVICE_ID'], locker, now(), grams)
+        db.session.commit()
+        flash(f'Calibration queued for {locker.code} with {grams:g} g. Keep the mass on the platform.')
+    except ValueError as exc:
+        db.session.rollback()
+        flash(str(exc))
+    return redirect(url_for('portal.staff', tab='lockers'))
+
+
+@bp.post('/staff/lockers/<int:identity>/weight-check')
+@roles(Role.STAFF)
+def weight_check(identity):
+    locker = locked(Locker, identity)
+    if locker is None:
+        abort(404)
+    locker.weight_check_enabled = not locker.weight_check_enabled
+    audit(g.user, 'WEIGHT_CHECK_TOGGLED', 'locker', locker.code, enabled=locker.weight_check_enabled)
+    db.session.commit()
+    flash(f'Weight check for {locker.code} is now {("on" if locker.weight_check_enabled else "off")}. '
+          'The controller applies it on its next heartbeat.')
     return redirect(url_for('portal.staff', tab='lockers'))
 
 
@@ -1011,7 +1117,9 @@ def init_portal(app):
             if g.user.role == Role.LECTURER:
                 pending = pending_approval_count()
             elif g.user.role == Role.STAFF:
-                packing = db.session.scalar(db.select(db.func.count()).select_from(ComponentRequest).filter_by(status=RequestStatus.APPROVED_PENDING_PACKING))
+                packing = db.session.scalar(db.select(db.func.count()).select_from(ComponentRequest).filter(
+                    ComponentRequest.status.in_((RequestStatus.APPROVED_PENDING_PACKING,
+                                                 RequestStatus.LOADING_IN_PROGRESS))))
         return dict(logos=logos, pending_count=pending, packing_count=packing)
 
     for key, default in [('VERIFICATION_TOKEN_SECONDS', '3600'), ('VERIFICATION_RESEND_SECONDS', '60'), ('APP_BASE_URL', 'http://localhost:5000')]:

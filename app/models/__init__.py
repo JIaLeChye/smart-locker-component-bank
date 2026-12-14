@@ -166,6 +166,8 @@ class Locker(Timestamps, db.Model):
     observed_at = timestamp()
     inspection_fault = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     weight_warning = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    weight_check_enabled = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
+    cal_factor = db.Column(db.Float)
 
 
 class LockerAssignment(db.Model):
@@ -233,6 +235,18 @@ class LockerFaultClearance(db.Model):
     locker_id = fk('lockers')
     requested_by_id = fk('users')
     token = db.Column(db.Uuid, nullable=False, default=uuid4)
+    expires_at = timestamp(False)
+    delivered_at = timestamp()
+
+
+class LockerCommand(db.Model):
+    __tablename__ = 'locker_commands'
+    device_id = db.Column(db.String(64), db.ForeignKey('device_presence.device_id', ondelete='CASCADE'), primary_key=True)
+    kind = db.Column(db.String(16), nullable=False)
+    locker_id = fk('lockers')
+    requested_by_id = fk('users')
+    token = db.Column(db.Uuid, nullable=False, default=uuid4)
+    grams = db.Column(db.Float)
     expires_at = timestamp(False)
     delivered_at = timestamp()
 

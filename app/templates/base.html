@@ -41,14 +41,14 @@
     {% if g.user.role.value == 'student' %}
       {{ link('/catalogue','Catalogue') }}
       <a href="/student/cart" {% if request.path == '/student/cart' %}aria-current="page"{% endif %}>Cart <span class="badge nav-count"><span data-cart-count>{{ session.get('cart',{}).values()|sum }}</span><span class="sr-only"> items in cart</span></span></a>
-      {{ link('/student/requests','My Requests') }}{{ link(url_for('portal.student_rfid'),'RFID Card') }}
+      {{ link('/student/requests','My Requests') }}
     {% elif g.user.role.value == 'lecturer' %}
       {{ link('/lecturer?pending=1','Pending Approvals',pending_count,url_for('portal.lecturer_pending_count'),'requests pending approval') }}{{ link('/lecturer','All Requests') }}
     {% else %}
-      {{ link('/staff?tab=packing','Packing Queue',packing_count,count_label='requests pending packing') }}{{ link('/staff?tab=lockers','Lockers') }}{{ link('/staff?tab=inventory','Inventory') }}{{ link('/staff?tab=loans','Loans') }}{{ link('/staff/accounts','Accounts') }}
+      {{ link('/staff?tab=packing','Packing',packing_count,count_label='requests pending packing') }}{{ link('/staff?tab=lockers','Lockers') }}{{ link('/staff?tab=inventory','Inventory') }}{{ link('/staff?tab=loans','Loans') }}{{ link('/staff/accounts','Accounts') }}
     {% endif %}
     </nav>
-    <div class="identity"><span class="user-chip" title="{{ g.user.full_name }}">{{ g.user.full_name }}</span>{{ link('/account/password','Account') }}<form method="post" action="/logout"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="secondary">Logout</button></form></div>
+    <div class="identity"><span class="user-chip" title="{{ g.user.full_name }}">{{ g.user.full_name }}</span>{{ link('/account','Account') }}<form method="post" action="/logout"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="secondary">Logout</button></form></div>
   </div>
   {% endif %}
 </header>

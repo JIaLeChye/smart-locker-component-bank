@@ -60,8 +60,19 @@ def scan(uid, clock, window, unlock, *, bench_staff=None, exclude_staff_bay=None
     for candidate in db.session.execute(query).scalars().all():
         order, locker, assignment, sessions, _, _ = context(candidate)
         abandon(order, sessions, clock)
-        if (assignment.released_at or locker.inspection_fault or locker.door_state != DoorState.CLOSED
-                or any(s.state in (AccessState.AUTHORIZED, AccessState.OPENED) for s in sessions)):
+        if assignment.released_at or locker.inspection_fault or locker.door_state != DoorState.CLOSED:
+            continue
+        if (sessions and actor.role == Role.STAFF and assignment.assigned_staff_id == actor.id
+                and all(s.state == AccessState.AUTHORIZED and s.purpose == AccessPurpose.LOAD for s in sessions)):
+            # The operator tapped again before the door opened, for example because the
+            # first pulse did not release a stiff lock. Re-pulse and extend the window.
+            session = sessions[0]
+            session.authorization_deadline = clock + timedelta(seconds=window)
+            return dict(ok=True, decision='ALLOW', action='UNLOCK', purpose=session.purpose.value,
+                locker_id=locker.code, access_session_id=str(session.id), unlock_ms=unlock,
+                authorization_expires_at=session.authorization_deadline.isoformat(),
+                lcd=dict(line1=f'{session.purpose.value[:7]}: {locker.code}', line2='Open then close'))
+        if any(s.state in (AccessState.AUTHORIZED, AccessState.OPENED) for s in sessions):
             continue
         purpose = None
         if actor.role == Role.STUDENT and order.student_id == actor.id and order.status == RequestStatus.READY_FOR_COLLECTION and clock < utc(order.expires_at) and locker.state == LockerState.OCCUPIED:

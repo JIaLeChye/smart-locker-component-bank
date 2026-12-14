@@ -74,6 +74,17 @@ Request maintenanceStatuses[MAINTENANCE_STATUS_CAPACITY];
 uint8_t maintenanceStatusHead, maintenanceStatusCount;
 char anytimeId[UUID_SIZE];
 bool anytimeOpened, onlineCyclePending, ambiguousScan, serverUnreachable;
+// One unlock per card presentation: cleared only after the card leaves the field.
+bool cardReleased = true;
+// Most recent latch reason. Persisted in NVS so a reboot still explains the fault.
+char faultWhy[48] = "(none)";
+const char* lastFault = faultWhy;
+// Staff command handling: each delivered token runs once and is echoed back once.
+char commandReport[UUID_SIZE];
+char commandReportKind[16];
+bool commandReportOk;
+float commandCalFactor;
+char lastCommandToken[UUID_SIZE];
 bool lastWeightWarning;
 bool serverStateKnown;
 uint8_t serverActiveMask, serverFaultMask, serverFaultKnownMask;
@@ -93,6 +104,8 @@ bool save() {
 
 void fault(const char* reason) {
   ++hazardGeneration;
+  strlcpy(faultWhy, reason, sizeof(faultWhy));
+  if (storageReady) store.putString("fault-why", faultWhy);
   clearance = {};  // A previous inspection does not cover a new fault.
   journal.fault = true;
   Serial.println(reason);
@@ -114,6 +127,14 @@ Request statusRequest(bool boot) {
   if (activeLocker != NO_LOCK) job.doors[activeLocker] = unlocked ? Door::Open : Door::Closed;
   Request request{job, journal.fault, journal.halted};
   request.weightWarning = weight::warning();
+  // A staff command result rides on exactly one status report.
+  if (commandReport[0]) {
+    strlcpy(request.commandToken, commandReport, sizeof(request.commandToken));
+    strlcpy(request.commandKind, commandReportKind, sizeof(request.commandKind));
+    request.commandOk = commandReportOk;
+    request.calFactor = commandCalFactor;
+    commandReport[0] = '\0';
+  }
   if (unlocked && anytimeId[0]) strlcpy(request.maintenanceAccessId, anytimeId, sizeof(request.maintenanceAccessId));
   if (receiptsReady) {
     request.receiptCount = receiptQueue.count;
@@ -191,6 +212,8 @@ void notice(uint32_t now, const char* top, const char* bottom, uint16_t hz, uint
 
 bool clearInspection(const char* uid, uint32_t now) {
   if (!physicallyLocked() || !storageReady || sessionOpen) return false;
+  strlcpy(faultWhy, "(none)", sizeof(faultWhy));
+  store.putString("fault-why", faultWhy);
   relay(false);
   if (snapshot.edgesBlocked && journal.count) {
     // Keep the last rejected journal for supervised reconciliation, not retransmission.
@@ -279,6 +302,18 @@ void transition(uint32_t now) {
       sessionOpen = false;
       journal.session[0] = '\0';
       save();
+    }
+    // Securing the bay releases a latched breach so the alarm stops and the bay is
+    // usable again. The breach itself was already reported to the server.
+    if (breach) {
+      breach = false;
+      maintenance = false;
+      maintenanceOpened = false;
+      relay(false);
+      journal.fault = false;
+      save();
+      notice(now, "Breach cleared", "Locker secured", 2700, 800);
+      lastHeartbeat = now - HEARTBEAT_MS;
     }
   }
   // Status is observational only, never a substitute for sequenced edges.
@@ -379,6 +414,32 @@ void handleReply(const Reply& reply, uint32_t now) {
       serverActiveMask = reply.activeMask;
       serverFaultMask = reply.serverFaultMask;
       serverFaultKnownMask = reply.serverFaultKnownMask;
+      if (reply.weightCheckKnownMask & (1U << activeLocker)) {
+        weight::setEnabled(((reply.weightCheckMask >> activeLocker) & 1U) != 0);
+      }
+      if (reply.hasCommand && reply.commandKind[0] && strcmp(reply.commandToken, lastCommandToken)) {
+        strlcpy(lastCommandToken, reply.commandToken, sizeof(lastCommandToken));
+        strlcpy(commandReport, reply.commandToken, sizeof(commandReport));
+        strlcpy(commandReportKind, reply.commandKind, sizeof(commandReportKind));
+        commandReportOk = false;
+        commandCalFactor = 0;
+        if (!strcmp(reply.commandKind, "open")) {
+          // Portal fallback for a failed reader: one bounded pulse, no session.
+          if (physicallyLocked() && !relayOn) {
+            relay(true);
+            relayAt = now + MAX_UNLOCK_MS;
+            commandReportOk = true;
+          }
+        } else if (!strcmp(reply.commandKind, "tare")) {
+          commandReportOk = weight::tare();
+        } else if (!strcmp(reply.commandKind, "calibrate")) {
+          float calibrated = 0;
+          commandReportOk = weight::calibrate(reply.commandGrams, calibrated);
+          if (commandReportOk) commandCalFactor = calibrated;
+        }
+        Serial.printf("command %s -> %s\n", reply.commandKind, commandReportOk ? "ok" : "refused");
+        lastHeartbeat = now - HEARTBEAT_MS;
+      }
       serverBayState = reply.bayStates[activeLocker];
       serverStateAt = now;
       ambiguousScan = false;
@@ -389,7 +450,11 @@ void handleReply(const Reply& reply, uint32_t now) {
           now - submittedAt < HEARTBEAT_MS) {
         if (clearInspection(nullptr, now)) return;
       }
-      awaitingSessionReconciliation = clearance.uid[0] && (reply.activeMask & (1U << activeLocker));
+      // Only a session the controller does not own is a mismatch. A session created
+      // by this device's own grant is expected, even while a clearance receipt is
+      // still waiting for acknowledgement, so it must not latch a fault.
+      awaitingSessionReconciliation = clearance.uid[0] && !journal.session[0] &&
+          (reply.activeMask & (1U << activeLocker));
       if (!journal.fault && !awaitingSessionReconciliation && (reply.inspectMask & (1U << activeLocker))) {
         fault("Server requests inspection");
       }
@@ -419,7 +484,10 @@ void handleReply(const Reply& reply, uint32_t now) {
       return;
     }
     if (reply.outcome != Outcome::Grant) return;
-    if (!physicallyLocked() || relayOn || anytimeId[0] || maintenanceStatusCount || journal.count || journal.session[0] ||
+    // An unopened authorisation may be replaced: the first pulse can miss a stiff
+    // lock and the operator taps again. Once the door opened, the cycle is owned.
+    if (!physicallyLocked() || relayOn || anytimeId[0] || maintenanceStatusCount || journal.count ||
+        (journal.session[0] && sessionOpen) ||
         now - submittedAt >= AUTHORIZATION_WINDOW_MS ||
         !strcmp(journal.pulsedEvent, job.event)) return;
     // Commit replay guard and uncertain-cycle marker BEFORE energizing relay.
@@ -507,8 +575,9 @@ void tapMaintenance(const char* uid, uint32_t now) {
     notice(now, "Close door first", "Tap staff card", 3000, 1200);
   } else if (!storageReady || activeLocker == NO_LOCK || sessionOpen) {
     notice(now, "Inspection required", "Check controller", 3000, 1200);
-  } else if (maintenance) {
-    if (!relayOn) clearInspection(uid, now);
+  } else if (!relayOn && clearInspection(uid, now)) {
+    // A verified staff card clears the latch immediately: no relay pulse and no
+    // inspection window. The clearance receipt still carries the staff UID.
   } else if (!relayOn) {
     // A maintenance pulse has no access session and must survive reset fail-closed.
     if (!save()) return;
@@ -527,13 +596,20 @@ void tapMaintenance(const char* uid, uint32_t now) {
 void pollCard(uint32_t now, bool recovering) {
   if (!readerReady || now - lastRfid < RFID_POLL_MS) return;
   lastRfid = now;
-  if (!reader.PICC_IsNewCardPresent() || !reader.PICC_ReadCardSerial()) return;
+  if (!reader.PICC_IsNewCardPresent()) {
+    cardReleased = true;
+    return;
+  }
+  if (!reader.PICC_ReadCardSerial()) return;
   char uid[UID_SIZE]{};
   if (reader.uid.size == 4 || reader.uid.size == 7 || reader.uid.size == 10) {
     for (uint8_t i = 0; i < reader.uid.size; ++i) snprintf(uid + i * 2, 3, "%02X", reader.uid.uidByte[i]);
   }
   reader.PICC_HaltA();
   reader.PCD_StopCrypto1();
+  // The same card still in the field must not fire a second unlock.
+  if (!cardReleased) return;
+  cardReleased = false;
   if (recovering) {
     tapMaintenance(uid, now);
   } else if (uid[0] && (WiFi.status() != WL_CONNECTED || (maintenanceStatusCount && serverUnreachable))) {
@@ -548,9 +624,11 @@ void pollCard(uint32_t now, bool recovering) {
 }
 
 bool canScan() {
+  // A session that is authorized but has not opened the door may be re-tapped: the
+  // first pulse can miss a stiff lock, and the operator needs to retry immediately.
   return !bootPending && !maintenance && !anytimeId[0] && !awaitingSessionReconciliation &&
       !journal.fault && !journal.halted && physicallyLocked() && !relayOn &&
-      !journal.session[0] && !journal.count && !ambiguousScan;
+      (!journal.session[0] || !sessionOpen) && !journal.count && !ambiguousScan;
 }
 
 void schedule(uint32_t now) {
@@ -669,6 +747,11 @@ void start() {
   Serial.flush();
   for (uint8_t i = 0; i < LOCK_COUNT; ++i) if (!strcmp(ACTIVE_LOCKER_ID, codes[i])) activeLocker = i;
   storageReady = store.begin("bench-lock", false);
+  if (storageReady) {
+    String why = store.getString("fault-why", "(none)");
+    strlcpy(faultWhy, why.c_str(), sizeof(faultWhy));
+    if (journal.fault) Serial.printf("[BOOT] persisted fault: %s\n", faultWhy);
+  }
   receiptsReady = storageReady;
   if (receiptsReady && store.isKey("maint-receipts")) {
     ReceiptQueue loaded{};
@@ -728,7 +811,7 @@ void start() {
 
   Serial.println("[BOOT] 3/5 peripherals: MFRC522");
   Serial.flush();
-  if (SPI.begin(18, 19, 23, SS_PIN)) {
+  if (SPI.begin(SPI_SCK_PIN, SPI_MISO_PIN, SPI_MOSI_PIN, SS_PIN)) {
     reader.PCD_Init();  // MFRC522 1.4.12 bounds the reset wait to 150 ms.
     uint8_t version = reader.PCD_ReadRegister(MFRC522::VersionReg);
     readerReady = version != 0x00 && version != 0xff;
@@ -767,6 +850,17 @@ void start() {
     if (!WiFi.setTxPower(WIFI_POWER_15dBm)) Serial.println("[BOOT] Wi-Fi TX power cap failed");
     Serial.println("[BOOT] requesting Wi-Fi connection");
     Serial.flush();
+    if (USE_STATIC_IP) {
+      IPAddress address, gateway, subnet, dns;
+      if (address.fromString(STATIC_IP) && gateway.fromString(STATIC_GATEWAY) &&
+          subnet.fromString(STATIC_SUBNET) && dns.fromString(STATIC_DNS) &&
+          WiFi.config(address, gateway, subnet, dns)) {
+        Serial.printf("[BOOT] static IP %s\n", STATIC_IP);
+      } else {
+        Serial.println("[BOOT] static IP rejected; using DHCP");
+      }
+      Serial.flush();
+    }
     if (WiFi.begin(WIFI_SSID, WIFI_PASSWORD) == WL_CONNECT_FAILED) {
       Serial.println("[BOOT] Wi-Fi connection start failed");
     }
@@ -786,7 +880,8 @@ void tick() {
     notice(now, "Inspection required", "Tap staff card", 3000, 800);
   }
   monitorLock(now);
-  if (anytimeId[0] && !anytimeOpened && now - anytimeAt >= AUTHORIZATION_WINDOW_MS && physicallyLocked()) {
+  if (anytimeId[0] && !anytimeOpened && !relayOn && physicallyLocked() &&
+      static_cast<int32_t>(now - relayAt) >= MAINTENANCE_GRACE_MS) {
     anytimeId[0] = '\0';
     onlineCyclePending = false;
     lastHeartbeat = now - HEARTBEAT_MS;
@@ -801,6 +896,7 @@ void tick() {
     char command = Serial.read();
     if (command == 'p') {
       Serial.printf("locker=%s unlocked=%d pending=%u fault=%d halted=%d\n", ACTIVE_LOCKER_ID, unlocked, journal.count, journal.fault, journal.halted);
+      Serial.printf("fault_reason=%s\n", lastFault);
       weight::print();
     } else if (command == 'c' && switchReady && !unlocked && !journal.session[0]) weight::clear();
   }

@@ -8,14 +8,14 @@ from app.services.notifications import reset_secret, verification_secret
 from tests.test_phase2 import csrf, setup, signed
 
 
-@pytest.mark.parametrize('user_index,destination', [(0, '/catalogue'), (1, '/lecturer'), (2, '/staff')])
-def test_change_password_returns_to_signed_in_role(app, setup, user_index, destination):
+@pytest.mark.parametrize('user_index', [0, 1, 2])
+def test_change_password_returns_to_account(app, setup, user_index):
     user = setup[user_index]
     client = app.test_client()
     signed(client, user)
     path = '/account/password?next=https://example.org/'
     html = client.get(path).get_data(as_text=True)
-    assert f'<a href="{destination}">Back to ' in html
+    assert '<a href="/account">Back to Account' in html
     assert 'Back to login' not in html
     token = csrf(client, path)
 
@@ -27,7 +27,7 @@ def test_change_password_returns_to_signed_in_role(app, setup, user_index, desti
     })
 
     assert response.status_code == 302
-    assert response.location == destination
+    assert response.location == '/account'
     assert user.check_password('new-password-123')
     landing = client.get(response.location)
     assert landing.status_code == 200

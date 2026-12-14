@@ -3,6 +3,9 @@
 
 namespace locker::weight {
 void start();
+void setEnabled(bool on);
+bool tare();
+bool calibrate(float grams, float& factor);
 void tick(bool locked);
 void open(Purpose purpose);
 void close();

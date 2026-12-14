@@ -25,7 +25,10 @@ const menu = document.querySelector('#navigation');
 const trigger = document.querySelector('[data-open="navigation"]');
 if (menu && trigger) {
     const compactNav = matchMedia('(width < 75em)');
-    const inDisclosure = node => node && (node === trigger || menu.contains(node));
+    // The icon inside the trigger fires a click of its own, so descendant nodes
+    // count as "inside": otherwise the document handler closes the menu that the
+    // trigger handler just opened.
+    const inDisclosure = node => node && (trigger === node || trigger.contains(node) || menu.contains(node));
     const expanded = () => compactNav.matches && !menu.hidden;
     function setMenu(open) {
         menu.hidden = compactNav.matches && !open;
@@ -401,10 +404,12 @@ if (lockerGrid) {
                 card.querySelector('[data-locker-uncommissioned]').hidden = locker.commissioned || locker.state === 'AVAILABLE';
                 card.querySelector('[data-locker-door]').textContent = locker.door_label;
                 card.querySelector('[data-locker-lock]').textContent = locker.lock_label;
+                card.querySelector('[data-locker-session]').textContent = locker.session_label;
                 card.querySelector('[data-locker-inspection]').hidden = !locker.inspection_fault;
                 card.querySelector('[data-locker-weight-warning]').hidden = !locker.weight_warning;
                 for (const [key, selector] of actions) updateForm(card.querySelector(selector), locker[key]);
                 card.querySelector('[data-controller-clear-pending]').hidden = !locker.controller_clear_pending;
+                card.querySelector('[data-command-pending]').hidden = !locker.command_pending;
             });
             stale = false;
             pollError.textContent = '';
@@ -428,6 +433,23 @@ if (lockerGrid) {
     setInterval(refresh, 5000);
     document.addEventListener('visibilitychange', refresh);
 }
+
+// Keep the packing queue current without a manual refresh. The whole page is
+// fetched and only this region is swapped, so focus and scroll stay intact.
+const packingRegion = document.querySelector('[data-packing-region]');
+if (packingRegion) setInterval(async () => {
+    if (document.hidden || packingRegion.contains(document.activeElement)) return;
+    try {
+        const response = await fetch(location.pathname + '?tab=packing', {cache: 'no-store'});
+        if (!response.ok) return;
+        const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+        const fresh = doc.querySelector('[data-packing-region]');
+        if (fresh && fresh.innerHTML !== packingRegion.innerHTML) packingRegion.innerHTML = fresh.innerHTML;
+        const freshCount = doc.querySelector('.staff-metrics a[href="?tab=packing"] strong');
+        const shownCount = document.querySelector('.staff-metrics a[href="?tab=packing"] strong');
+        if (freshCount && shownCount) shownCount.textContent = freshCount.textContent;
+    } catch {}
+}, 5000);
 
 const pendingBadge = document.querySelector('[data-count-url]');
 if (pendingBadge) setInterval(async () => {

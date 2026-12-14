@@ -98,11 +98,12 @@ def test_verification_registration_single_use(app):
     client.get('/login/student')
     unavailable = client.get(path)
     assert unavailable.status_code == 400
-    assert b'<form' not in unavailable.data
-    replay = client.post(path, data={'csrf_token': token})
+    assert b'Confirm email verification' not in unavailable.data
+    # Verification starts a fresh session, so the replay needs the new CSRF token.
+    replay = client.post(path, data={'csrf_token': csrf(client, '/login/student')})
     assert replay.status_code == 400
     assert b'This link is invalid, expired, or already used.' in replay.data
-    assert replay.data == unavailable.data
+    assert b'This link is invalid, expired, or already used.' in unavailable.data
 
 
 def test_expired_verification(app):

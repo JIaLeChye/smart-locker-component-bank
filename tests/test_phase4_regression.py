@@ -30,7 +30,8 @@ def test_unowned_request_actions(app, setup):
     student, lecturer, _, part = setup
     order = checkout(student, {part.id: 1}, lecturer.id, 'Lab', 'Study')
     for role in [Role.STUDENT, Role.LECTURER]:
-        other = User(full_name='Other', email=f'other.{role.value}@utem.edu.my', institutional_id=role.value,
+        email = role.value + '@student.utem.edu.my' if role == Role.STUDENT else f'other.{role.value}@utem.edu.my'
+        other = User(full_name='Other', email=email, institutional_id=role.value,
                      role=role, password_hash='unused', email_verified_at=now())
         db.session.add(other)
         db.session.commit()
