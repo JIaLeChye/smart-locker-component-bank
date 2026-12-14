@@ -286,6 +286,9 @@ void transition(uint32_t now) {
       weight::close();
       queueMaintenanceStatus();
       anytimeId[0] = '\0';  // Both immutable observations now own the ID until acknowledged.
+      notice(now, "Maintenance complete", "Locker secured", 2200, 2500);
+      strlcpy(line1, "Present RFID", sizeof(line1));
+      strlcpy(line2, "L01 bench", sizeof(line2));
     }
     lastHeartbeat = now - HEARTBEAT_MS;
     return;
@@ -307,6 +310,13 @@ void transition(uint32_t now) {
       sessionOpen = false;
       journal.session[0] = '\0';
       save();
+      // Closing the door ends the cycle: confirm it on the OLED, then the idle
+      // prompt returns. Without this the scan text stayed up, looking stuck.
+      if (purpose == Purpose::Load) notice(now, "Loading complete", "Ready for pickup", 2200, 2500);
+      else if (purpose == Purpose::Collect) notice(now, "Collection complete", "Thank you", 2200, 2500);
+      else notice(now, "Bay cleared", "Thank you", 2200, 2500);
+      strlcpy(line1, "Present RFID", sizeof(line1));
+      strlcpy(line2, "L01 bench", sizeof(line2));
     }
     // Securing the bay releases a latched breach so the alarm stops and the bay is
     // usable again. The breach itself was already reported to the server.
