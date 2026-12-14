@@ -447,10 +447,19 @@ void handleReply(const Reply& reply, uint32_t now) {
         commandReportOk = false;
         commandCalFactor = 0;
         if (!strcmp(reply.commandKind, "open")) {
-          // Portal fallback for a failed reader: one bounded pulse, no session.
-          if (physicallyLocked() && !relayOn) {
-            relay(true);
+          // Portal fallback for a failed reader: run the same staff-supervised "anytime"
+          // maintenance cycle as a staff card tap (no session, no breach, no countdown).
+          // The command token becomes the maintenance access id the server matches on.
+          if (physicallyLocked() && !relayOn && !anytimeId[0] && !maintenance &&
+              !maintenanceStatusCount && !journal.session[0]) {
+            ++hazardGeneration;
+            strlcpy(anytimeId, reply.commandToken, sizeof(anytimeId));
+            onlineCyclePending = true;
+            anytimeOpened = false;
+            anytimeAt = now;
             relayAt = now + MAX_UNLOCK_MS;
+            relay(true);
+            notice(now, "Staff maintenance", "Open locker", 1800, 300);
             commandReportOk = true;
           }
         } else if (!strcmp(reply.commandKind, "tare")) {
@@ -799,7 +808,9 @@ void drawCountdownRing(uint8_t seconds, float fraction) {
 void screenAndSound(uint32_t now) {
   bool alarm = (breach && !maintenance) || weight::warning();
   bool showingNotice = now - noticeAt < noticeDuration;
-  bool timedDoor = unlocked && (sessionOpen || anytimeOpened && anytimeId[0]);
+  // Only session cycles keep the 30 s close-the-door countdown. Staff maintenance
+  // (card tap or portal open) is untimed: no ring, no ajar alarm, no reminder beeps.
+  bool timedDoor = unlocked && sessionOpen;
   bool ajar = timedDoor && now - openedAt >= DOOR_AJAR_MS;
   uint16_t frequency = 0;
   if (showingNotice) frequency = noticeTone;

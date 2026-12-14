@@ -8,7 +8,7 @@ from datetime import timedelta
 from uuid import uuid4
 
 from app.extensions import db
-from app.models import AuditEvent, DevicePresence, Locker, LockerCommand
+from app.models import AuditEvent, DevicePresence, Locker, LockerCommand, User
 from app.services.maintenance import active_bays, current, recently_locked
 from app.services.presence import utc
 
@@ -96,4 +96,13 @@ def acknowledge(payload, clock):
         db.session.add(AuditEvent(actor_id=command.requested_by_id, device_id=payload['device_id'],
             action='CONTROLLER_COMMAND_RESULT', entity_type='locker', entity_reference=locker.code,
             details={'kind': kind, 'ok': ok, 'cal_factor': locker and locker.cal_factor}, created_at=clock))
+    if ok and kind == 'open' and locker is not None:
+        # The controller runs a portal open as the same "anytime" maintenance cycle as a
+        # staff card tap and reports its OPEN/CLOSED observations under
+        # maintenance_access_id = command token. Record that maintenance access here so
+        # maintenance_observation() matches the cycle instead of flagging a breach.
+        from app.esp32 import record_maintenance
+        requester = db.session.get(User, command.requested_by_id)
+        record_maintenance(payload['device_id'], str(command.token), requester, locker.state.value,
+                           'online', clock, portal=True)
     db.session.delete(command)

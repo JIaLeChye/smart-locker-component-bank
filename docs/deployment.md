@@ -564,10 +564,10 @@ OLED states (128x64, redrawn every 200 ms; the header shows the locker id, `SMAR
 | Idle | `Present RFID` / `L01 bench` |
 | Scan notice | title + detail from the reply (e.g. `COLLECT: L01` / `Open then close`) |
 | Denied scan | server reason, e.g. `Card not registered` / `See staff`, held for `DENY_HOLD_MS` (5 s) then back to idle |
-| Door open | thick circular countdown arc (4 px, `DOOR_AJAR_MS` = 30 s) with the seconds left in the centre and `Close the door`; after the timeout a flashing `LOCK AJAR!` panel |
+| Door open | thick circular countdown arc (4 px, `DOOR_AJAR_MS` = 30 s) with the seconds left in the centre and `Close the door`; after the timeout a flashing `LOCK AJAR!` panel. Session cycles only (load / collect / clearance) |
 | Door closed (clean) | `Loading complete` / `Ready for pickup`, `Collection complete` / `Thank you`, `Bay cleared`, `Maintenance complete` for 2.5 s, then idle |
 | Staff maintenance window | title, hint and remaining seconds (10x20) |
-| Any staff maintenance tap | `Staff Maintenance` + `Open locker` / `Close door` |
+| Staff maintenance (card tap or portal **Open bay**) | `Staff Maintenance` + `Open locker` / `Close door` — untimed: no countdown ring, no ajar alarm |
 | Latch fault / halted | blinking band `Inspection required` + `Tap staff card` |
 | Session mismatch | blinking band `Inspection required` + `Check server session` |
 | Breach | fast-blinking (320 ms) inverted band `BREACH!` + `Staff tap to clear` |
@@ -588,7 +588,7 @@ OLED states (128x64, redrawn every 200 ms; the header shows the locker id, `SMAR
 - **Reset / Unassign Bay:** Releases only an idle packing assignment on a closed bay with fresh feedback. Stock stays reserved so staff can reassign the request. Never unlocks a bay or clears faults.
 - **Clear Fault:** Clears the server latch only when the bay reports a fresh locked reading, has no active server session, and the controller explicitly reports neither faulted nor halted.
 - **Request Controller Fault Clearance:** Sends a one-time, audited clearance command (valid for 45 seconds, never pulses the relay) on the next non-boot status reporting a closed bay with no active session. Physically inspect and secure the bay first.
-- **Open bay:** Fallback when a staff card or the RFID reader cannot be used. Queues a one-time unlock command (15-second TTL, delivered on the next status heartbeat, **5-second pulse**) after validating that the bay reports fresh, closed, healthy and has no active session. The controller acknowledges it; the result is written to the audit log. Also available while a staff card is unusable because the controller is faulted — it requires a healthy, operationally idle bay.
+- **Open bay:** Fallback when a staff card or the RFID reader cannot be used. Queues a one-time unlock command (15-second TTL, delivered on the next status heartbeat, **5-second pulse**) after validating that the bay reports fresh, closed, healthy and has no active session. The controller runs the same **anytime staff-maintenance cycle** as a staff card tap: no session, no breach, no countdown (the command token is the maintenance access id, recorded as a `STAFF_MAINTENANCE_UNLOCK` audit entry for the requesting staff). The controller acknowledges it; the result is written to the audit log. Also available while a staff card is unusable because the controller is faulted — it requires a healthy, operationally idle bay.
 - **Weight check: ON / OFF:** Per-bay advisory switch. The state travels with every status response and the controller applies it on the next heartbeat (`weight::setEnabled`): off stops sampling and clears any latched weight warning. It never affects unlock, fault or breach logic.
 - **Calibrate: tare / Calibrate: apply mass:** The two-step portal calibration described in Section 6.5. Commands are staff-only, expire after 15 seconds and are audited as `CONTROLLER_COMMAND_*`.
 - **Server session:** the Live Lockers card shows the current server-side access session (`COLLECT · authorized · Ns left`, or `No active session`). `Check server session` on the OLED means the controller saw an active session it does not own — wait for the countdown, or use Reset / Unassign on an idle bay.
@@ -596,6 +596,7 @@ OLED states (128x64, redrawn every 200 ms; the header shows the locker id, `SMAR
 ### Anytime Staff Maintenance Access (`L01`)
 - On a healthy, locked `L01` with no conflicting access cycle, an active, verified staff card can open the bay for supervised maintenance without creating an order session or altering stock.
 - If the tapping staff member is already assigned to pack a reserved bay, they receive the normal packing unlock instead.
+- **Untimed by design:** a staff-maintenance cycle (card tap or portal **Open bay**) shows `Staff Maintenance` with `Open locker` / `Close door` — there is no 30-second countdown ring, no ajar alarm and no reminder beep. Only load / collect / clearance sessions show the countdown.
 - **Offline fallback:** After at least one clean online heartbeat since boot, if Wi-Fi or the server becomes unreachable before sending an RFID scan, cached server `staff_uids` or `MAINTENANCE_STAFF_UIDS` can trigger a single bounded maintenance unlock. The firmware writes a receipt to NVS (8-receipt queue) before pulsing the relay and syncs it to `/api/esp32/status` on reconnect for single-entry auditing.
 
 ### Local Staff Fault Clearance (Works Offline)

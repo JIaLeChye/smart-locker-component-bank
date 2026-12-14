@@ -20,6 +20,7 @@ version; every release is tagged `v<version>` in git.
 - New tests for the command channel, denial reasons, weight toggle, account page, eligible policy, proxy handling and version metadata (232 tests in total).
 
 ### Changed
+- **Portal Open bay** now runs the same untimed staff-maintenance cycle as a staff card tap: no session, no breach and no inspection fault (the command token is the maintenance access id, audited as `STAFF_MAINTENANCE_UNLOCK`). The 30 s close-the-door countdown ring and ajar alarm now apply to load / collect / clearance sessions only — staff maintenance (card or portal) shows `Staff Maintenance` with `Open locker` / `Close door`.
 - HTML emails now share a branded, table-based layout (`email/_message.html`): dark-blue header, white content card, a details table (request, locker, reason, ready/expiry/collected), blue CTA buttons for the verification and password-reset links, and a footer with the UTC / Asia/Kuala_Lumpur note. Plain-text emails are unchanged.
 - Students are told which locker holds their components: the ready email now says "in locker L01" (plus a Locker detail line), **My requests** has a **Locker** column, and the catalogue shows a **Ready for pickup** banner with the locker and a link to the request.
 - Checkout requires a registered RFID card: for a student with no `rfid_uid`, the cart's **Submit Component Request** is blocked and opens a **Register your RFID card first** dialog (link to `/student/rfid`); the server also rejects `POST /student/checkout` with 400 and the same message.
