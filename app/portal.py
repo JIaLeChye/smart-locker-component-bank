@@ -341,8 +341,15 @@ def catalogue():
     session['catalogue_context'] = dict(filters, **({'page': pagination.page} if pagination.page > 1 else {}))
     categories = db.session.execute(db.select(Component.category).distinct().order_by(Component.category)).scalars().all()
     subcategories = db.session.execute(db.select(Component.subcategory).distinct().order_by(Component.subcategory)).scalars().all()
+    ready_pickups = db.session.execute(
+        db.select(ComponentRequest, Locker.code)
+        .join(LockerAssignment, LockerAssignment.request_id == ComponentRequest.id)
+        .join(Locker, Locker.id == LockerAssignment.locker_id)
+        .where(ComponentRequest.student_id == g.user.id,
+               ComponentRequest.status == RequestStatus.READY_FOR_COLLECTION,
+               LockerAssignment.released_at.is_(None))).all()
     return page('Component catalogue', view='catalogue', pagination=pagination, pagination_filters=filters,
-                categories=categories, subcategories=subcategories)
+                categories=categories, subcategories=subcategories, ready_pickups=ready_pickups)
 
 
 @bp.route('/student/cart', methods=['GET', 'POST'])
@@ -540,7 +547,12 @@ def student_requests():
     rows = db.session.execute(db.select(ComponentRequest, User.full_name)
         .join(User, ComponentRequest.lecturer_id == User.id)
         .where(ComponentRequest.student_id == g.user.id).order_by(ComponentRequest.id.desc())).all()
-    return page('My requests', view='requests', rows=rows, counterpart='Lecturer')
+    locker_codes = dict(db.session.execute(
+        db.select(LockerAssignment.request_id, Locker.code)
+        .join(Locker, Locker.id == LockerAssignment.locker_id)
+        .where(LockerAssignment.released_at.is_(None),
+               LockerAssignment.request_id.in_([order.id for order, _ in rows]))).all())
+    return page('My requests', view='requests', rows=rows, counterpart='Lecturer', locker_codes=locker_codes)
 
 
 def request_list_navigation(order):

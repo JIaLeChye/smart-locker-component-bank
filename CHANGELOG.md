@@ -20,6 +20,7 @@ version; every release is tagged `v<version>` in git.
 - New tests for the command channel, denial reasons, weight toggle, account page, eligible policy, proxy handling and version metadata (232 tests in total).
 
 ### Changed
+- Students are told which locker holds their components: the ready email now says "in locker L01" (plus a Locker detail line), **My requests** has a **Locker** column, and the catalogue shows a **Ready for pickup** banner with the locker and a link to the request.
 - Checkout requires a registered RFID card: for a student with no `rfid_uid`, the cart's **Submit Component Request** is blocked and opens a **Register your RFID card first** dialog (link to `/student/rfid`); the server also rejects `POST /student/checkout` with 400 and the same message.
 - Logout no longer 404s/405s when the URL is opened directly: `/logout` and `/logout/` accept GET as well as the header button's CSRF-protected POST, clear the session, show "You have been logged out." and return to the login page.
 - Catalogue filters: changing **Category**, **Subcategory** or **Available only** applies immediately (no Filter click needed); the **Search specifications** box still submits with Filter or Enter, so typing never reloads the page.
