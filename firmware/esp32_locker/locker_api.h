@@ -80,6 +80,7 @@ struct Reply {
   bool hasCommand;
   char commandToken[UUID_SIZE];
   char commandKind[16];
+  char commandLocker[8];
   float commandGrams;
 };
 

@@ -5,6 +5,7 @@ opens the bay from the portal instead. A command is delivered once on a status
 reply, expires quickly, and the controller reports the outcome back.
 """
 from datetime import timedelta
+import math
 from uuid import uuid4
 
 from app.extensions import db
@@ -73,6 +74,13 @@ def deliver(payload, result, clock):
     if locker is None:
         db.session.delete(command)
         return
+    # Safety can change while a command waits for the next heartbeat: deliver only
+    # when this very report shows a healthy, closed, idle bay, as the queue check did.
+    if (payload.get('fault') is not False or payload.get('halted') is not False
+            or payload['doors'].get(locker.code) != 'CLOSED'
+            or locker.inspection_fault or locker.id in active_bays()):
+        db.session.delete(command)
+        return
     command.delivered_at = clock
     result.update(command_token=str(command.token), command_kind=command.kind, command_locker_id=locker.code)
     if command.grams is not None:
@@ -90,7 +98,8 @@ def acknowledge(payload, clock):
     locker = db.session.get(Locker, command.locker_id)
     kind, ok = command.kind, payload.get('command_ok') is True
     factor = payload.get('cal_factor')
-    if ok and kind == 'calibrate' and isinstance(factor, (int, float)) and factor > 0:
+    if (ok and kind == 'calibrate' and type(factor) in (int, float)
+            and math.isfinite(factor) and factor != 0):
         locker.cal_factor = float(factor)
     if locker is not None:
         db.session.add(AuditEvent(actor_id=command.requested_by_id, device_id=payload['device_id'],

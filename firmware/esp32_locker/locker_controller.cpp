@@ -86,6 +86,10 @@ char commandReportKind[16];
 bool commandReportOk;
 float commandCalFactor;
 char lastCommandToken[UUID_SIZE];
+// Weight calibration completes on a later tick (the HX711 may be mid-conversion
+// when the reply arrives); keep token/kind until takeResult() reports back.
+char deferredCommandToken[UUID_SIZE];
+char deferredCommandKind[16];
 bool lastWeightWarning;
 bool serverStateKnown;
 uint8_t serverActiveMask, serverFaultMask, serverFaultKnownMask;
@@ -132,13 +136,12 @@ Request statusRequest(bool boot) {
   if (activeLocker != NO_LOCK) job.doors[activeLocker] = unlocked ? Door::Open : Door::Closed;
   Request request{job, journal.fault, journal.halted};
   request.weightWarning = weight::warning();
-  // A staff command result rides on exactly one status report.
+  // A staff command result rides on every status report until one is confirmed.
   if (commandReport[0]) {
     strlcpy(request.commandToken, commandReport, sizeof(request.commandToken));
     strlcpy(request.commandKind, commandReportKind, sizeof(request.commandKind));
     request.commandOk = commandReportOk;
     request.calFactor = commandCalFactor;
-    commandReport[0] = '\0';
   }
   if (unlocked && anytimeId[0]) strlcpy(request.maintenanceAccessId, anytimeId, sizeof(request.maintenanceAccessId));
   if (receiptsReady) {
@@ -411,6 +414,9 @@ void handleReply(const Reply& reply, uint32_t now) {
     }
   } else if (job.kind == Kind::Status) {
     if (reply.outcome == Outcome::Status) {
+      // Only a confirmed success retires the pending command result; a lost or
+      // rejected report keeps it attached to the next status request.
+      if (pending.commandToken[0] && !strcmp(pending.commandToken, commandReport)) commandReport[0] = '\0';
       if (job.boot) bootPending = false;
       const bool cycleStatus = isMaintenanceStatus(job);
       acknowledgeReceipts(reply);
@@ -440,18 +446,33 @@ void handleReply(const Reply& reply, uint32_t now) {
       if (reply.weightCheckKnownMask & (1U << activeLocker)) {
         weight::setEnabled(((reply.weightCheckMask >> activeLocker) & 1U) != 0);
       }
+      const bool commandForThisBay = reply.commandLocker[0] && !strcmp(reply.commandLocker, ACTIVE_LOCKER_ID);
       if (reply.hasCommand && reply.commandKind[0] && strcmp(reply.commandToken, lastCommandToken)) {
+        if (!commandForThisBay) {
+          // A command addressed to another bay must never touch this controller's locker.
+          Serial.printf("command %s ignored (target %s)\n", reply.commandKind, reply.commandLocker);
+        } else {
         strlcpy(lastCommandToken, reply.commandToken, sizeof(lastCommandToken));
         strlcpy(commandReport, reply.commandToken, sizeof(commandReport));
         strlcpy(commandReportKind, reply.commandKind, sizeof(commandReportKind));
         commandReportOk = false;
         commandCalFactor = 0;
+        bool reportNow = true;
         if (!strcmp(reply.commandKind, "open")) {
           // Portal fallback for a failed reader: run the same staff-supervised "anytime"
           // maintenance cycle as a staff card tap (no session, no breach, no countdown).
           // The command token becomes the maintenance access id the server matches on.
-          if (physicallyLocked() && !relayOn && !anytimeId[0] && !maintenance &&
-              !maintenanceStatusCount && !journal.session[0]) {
+          // Fail closed exactly like startAnytime(): this report must show a healthy,
+          // closed, idle bay, and no conflicting state may exist before the pulse.
+          const uint8_t bayBit = 1U << activeLocker;
+          const bool ready = serverStateKnown && !bootPending && !job.boot && !ambiguousScan &&
+              !onlineCyclePending && !awaitingSessionReconciliation && !maintenance &&
+              !journal.fault && !journal.halted && !journal.session[0] && !journal.count &&
+              !(serverActiveMask & bayBit) && !(reply.activeMask & bayBit) &&
+              !(reply.inspectMask & bayBit) && (reply.serverFaultKnownMask & bayBit) &&
+              !(reply.serverFaultMask & bayBit) && physicallyLocked() && !relayOn &&
+              !anytimeId[0] && !maintenanceStatusCount && storageReady;
+          if (ready) {
             ++hazardGeneration;
             strlcpy(anytimeId, reply.commandToken, sizeof(anytimeId));
             onlineCyclePending = true;
@@ -462,15 +483,24 @@ void handleReply(const Reply& reply, uint32_t now) {
             notice(now, "Staff maintenance", "Open locker", 1800, 300);
             commandReportOk = true;
           }
-        } else if (!strcmp(reply.commandKind, "tare")) {
-          commandReportOk = weight::tare();
-        } else if (!strcmp(reply.commandKind, "calibrate")) {
-          float calibrated = 0;
-          commandReportOk = weight::calibrate(reply.commandGrams, calibrated);
-          if (commandReportOk) commandCalFactor = calibrated;
+        } else if (!strcmp(reply.commandKind, "tare") || !strcmp(reply.commandKind, "calibrate")) {
+          // The HX711 conversion may already have been consumed by tick(): queue the
+          // request and let a later tick sample it (see weight::takeResult below).
+          const bool accepted = !strcmp(reply.commandKind, "tare")
+              ? weight::requestTare() : weight::requestCalibrate(reply.commandGrams);
+          if (accepted) {
+            strlcpy(deferredCommandToken, reply.commandToken, sizeof(deferredCommandToken));
+            strlcpy(deferredCommandKind, reply.commandKind, sizeof(deferredCommandKind));
+            commandReport[0] = '\0';  // reported once a later tick takes the sample
+            reportNow = false;
+            Serial.printf("command %s queued\n", reply.commandKind);
+          } else {
+            commandReportOk = false;
+          }
         }
-        Serial.printf("command %s -> %s\n", reply.commandKind, commandReportOk ? "ok" : "refused");
+        if (reportNow) Serial.printf("command %s -> %s\n", reply.commandKind, commandReportOk ? "ok" : "refused");
         lastHeartbeat = now - HEARTBEAT_MS;
+        }
       }
       serverBayState = reply.bayStates[activeLocker];
       serverStateAt = now;
@@ -1040,6 +1070,17 @@ void tick() {
     lastHeartbeat = now - HEARTBEAT_MS;
   }
   weight::tick(switchReady && !unlocked);
+  bool weightOk = false;
+  float weightFactor = 0;
+  if (weight::takeResult(weightOk, weightFactor) && deferredCommandToken[0]) {
+    strlcpy(commandReport, deferredCommandToken, sizeof(commandReport));
+    strlcpy(commandReportKind, deferredCommandKind, sizeof(commandReportKind));
+    commandReportOk = weightOk;
+    commandCalFactor = weightOk ? weightFactor : 0;
+    deferredCommandToken[0] = '\0';
+    lastHeartbeat = now - HEARTBEAT_MS;
+    Serial.printf("command %s -> %s\n", commandReportKind, weightOk ? "ok" : "refused");
+  }
   if (!anytimeId[0] && (journal.fault || journal.halted || maintenance)) pollCard(now, true);
   if (journal.session[0] && !sessionOpen && !journal.fault && now - authorizedAt >= AUTHORIZATION_WINDOW_MS) {
     journal.session[0] = '\0';

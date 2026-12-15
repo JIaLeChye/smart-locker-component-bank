@@ -100,6 +100,8 @@ bool statusReply(JsonDocument& doc, const Request& request, Reply& reply) {
     strlcpy(reply.commandToken, command, sizeof(reply.commandToken));
     const char* kind = doc["command_kind"].as<const char*>();
     if (kind) strlcpy(reply.commandKind, kind, sizeof(reply.commandKind));
+    const char* target = doc["command_locker_id"].as<const char*>();
+    if (target) strlcpy(reply.commandLocker, target, sizeof(reply.commandLocker));
     reply.commandGrams = doc["command_grams"].as<float>();
     reply.hasCommand = true;
   }
@@ -155,7 +157,7 @@ void post(const Request& request, Reply& result) {
         payload["command_token"] = request.commandToken;
         payload["command_kind"] = request.commandKind;
         payload["command_ok"] = request.commandOk;
-        if (request.calFactor > 0) payload["cal_factor"] = request.calFactor;
+        if (request.calFactor != 0) payload["cal_factor"] = request.calFactor;
       }
       break;
     }

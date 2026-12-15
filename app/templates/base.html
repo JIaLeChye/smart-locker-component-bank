@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='portal-workflows.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='portal-live.css') }}">
   <script defer src="{{ url_for('static', filename='portal.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='dialog-focus.js') }}"></script>
   {% block page_assets %}{% endblock %}
 </head>
 <body class="{{ 'authenticated' if g.user else 'guest' }}">

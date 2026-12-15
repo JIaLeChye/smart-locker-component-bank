@@ -4,8 +4,9 @@
 namespace locker::weight {
 void start();
 void setEnabled(bool on);
-bool tare();
-bool calibrate(float grams, float& factor);
+bool requestTare();
+bool requestCalibrate(float grams);
+bool takeResult(bool& ok, float& factorOut);
 void tick(bool locked);
 void open(Purpose purpose);
 void close();

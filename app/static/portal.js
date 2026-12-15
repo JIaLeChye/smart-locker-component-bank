@@ -347,10 +347,14 @@ if (lockerGrid) {
     };
     const actions = Object.entries(actionSelectors);
     const actionForms = Object.values(actionSelectors).join(', ');
+    // Portal commands (Open bay / tare / calibrate) are rendered hidden unless the
+    // bay was command-ready at page load; polling must keep their visibility current.
+    const commandSelectors = ['[data-command-open]', '[data-command-tare]', '[data-command-calibrate]'];
+    const guardedForms = actionForms + ', ' + commandSelectors.join(', ');
     const isActionUrl = url => url === null || (typeof url === 'string' && /^\/(?![/\\])/.test(url));
     const isLockerSnapshot = locker => locker &&
         ['state', 'state_label', 'door_label', 'lock_label'].every(key => typeof locker[key] === 'string') &&
-        ['commissioned', 'inspection_fault', 'weight_warning', 'controller_clear_pending'].every(key => typeof locker[key] === 'boolean') &&
+        ['commissioned', 'inspection_fault', 'weight_warning', 'controller_clear_pending', 'command_ready', 'command_pending'].every(key => typeof locker[key] === 'boolean') &&
         actions.every(([key]) => isActionUrl(locker[key]));
     const showStale = () => {
         stale = true;
@@ -358,8 +362,8 @@ if (lockerGrid) {
         if (pollError.textContent !== message) pollError.textContent = message;
         const focusedButton = document.activeElement?.closest('button');
         const focusedForm = focusedButton?.form ?? null;
-        lockerGrid.querySelectorAll(actionForms).forEach(form => form.querySelector('button').disabled = true);
-        if (lockerGrid.contains(focusedForm) && focusedForm.matches(actionForms)) focusedForm.closest('[data-locker-code]').focus();
+        lockerGrid.querySelectorAll(guardedForms).forEach(form => form.querySelector('button').disabled = true);
+        if (lockerGrid.contains(focusedForm) && focusedForm.matches(guardedForms)) focusedForm.closest('[data-locker-code]').focus();
         if (reloadLink && !recoveryLocked) {
             // Polling does not return recovery assignments or allowed recovery actions.
             recoveryLocked = true;
@@ -408,6 +412,13 @@ if (lockerGrid) {
                 card.querySelector('[data-locker-inspection]').hidden = !locker.inspection_fault;
                 card.querySelector('[data-locker-weight-warning]').hidden = !locker.weight_warning;
                 for (const [key, selector] of actions) updateForm(card.querySelector(selector), locker[key]);
+                for (const selector of commandSelectors) {
+                    const form = card.querySelector(selector);
+                    if (!form) continue;
+                    form.hidden = !locker.command_ready;
+                    const button = form.querySelector('button');
+                    if (button) button.disabled = !locker.command_ready || locker.command_pending;
+                }
                 card.querySelector('[data-controller-clear-pending]').hidden = !locker.controller_clear_pending;
                 card.querySelector('[data-command-pending]').hidden = !locker.command_pending;
             });
@@ -420,7 +431,7 @@ if (lockerGrid) {
         }
     };
     lockerGrid.addEventListener('submit', event => {
-        if ((event.target.matches(actionForms) && (stale || event.target.hidden)) ||
+        if ((event.target.matches(guardedForms) && (stale || event.target.hidden)) ||
             (recoveryLocked && event.target.matches(recoverySelector))) {
             event.preventDefault();
             event.stopPropagation();

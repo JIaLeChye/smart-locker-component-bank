@@ -191,6 +191,9 @@ class RFIDEnrollmentSession(db.Model):
     # Who opened the window: the account itself (self-enrolment) or the staff member
     # linking a card for this account from Accounts.
     actor_id = fk('users')
+    # True when a staff member opened the window from Accounts (even for their own
+    # row, where actor == user). Self-enrolment from the RFID page is False.
+    staff_managed = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     locker_id = fk('lockers')
     status = db.Column(db.String(10), nullable=False, default='pending', server_default='pending')
     error_code = db.Column(db.String(40))

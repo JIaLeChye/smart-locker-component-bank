@@ -9,15 +9,21 @@
     const closeButton = dialog.querySelector('[data-rfid-required-close]');
     const registerLink = dialog.querySelector('a.button');
     let trigger = null;
+    let releaseFocus = null;
 
     function open(source) {
         trigger = source || null;
         dialog.hidden = false;
-        registerLink?.focus();
+        // Modal dialog: move focus inside, trap Tab there and inert the page behind.
+        releaseFocus = window.containDialogFocus
+            ? window.containDialogFocus(dialog, registerLink)
+            : (registerLink?.focus(), null);
     }
 
     function close() {
         dialog.hidden = true;
+        releaseFocus?.();
+        releaseFocus = null;
         trigger?.focus();
     }
 

@@ -56,8 +56,11 @@ def issue_verification(user):
     token = VerificationToken(user_id=user.id, token_hash=hashlib.sha256(secret.encode()).hexdigest(),
         expires_at=now() + timedelta(seconds=int(current_app.config['VERIFICATION_TOKEN_SECONDS'])))
     db.session.add(token)
-    enqueue(f'verify:{token_id}', user.id, 'verification',
-            {'token_id': token_id, 'locker': current_app.config['ESP32_READER_LOCKER_ID']})
+    payload = {'token_id': token_id, 'role': user.role.value}
+    if user.role == Role.STUDENT:
+        # Only the student verification flow signs in and opens the RFID enrolment prompt.
+        payload['locker'] = current_app.config['ESP32_READER_LOCKER_ID']
+    enqueue(f'verify:{token_id}', user.id, 'verification', payload)
 
 
 def registration_role(email):
@@ -142,10 +145,12 @@ def login_role(entry_role):
 
 @bp.route('/logout', methods=['GET', 'POST'], strict_slashes=False)
 def logout():
-    """Log out from the header button (POST, CSRF-checked) or a direct /logout visit (GET)."""
-    session.clear()
-    flash('You have been logged out.')
-    return redirect(url_for('portal.login'))
+    """GET asks for confirmation; the session is cleared only by a CSRF-protected POST."""
+    if request.method == 'POST':
+        session.clear()
+        flash('You have been logged out.')
+        return redirect(url_for('portal.login'))
+    return page('Log out', view='logout')
 
 
 @bp.route('/forgot-password', methods=['GET', 'POST'])

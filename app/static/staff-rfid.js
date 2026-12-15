@@ -10,6 +10,9 @@
     const cancel = panel.querySelector('[data-staff-rfid-cancel]');
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
 
+    // The prompt is modal: move focus into it and keep Tab inside it while open.
+    if (window.containDialogFocus) window.containDialogFocus(panel);
+
     let session = null;
     let deadline = 0;
     let busy = false;

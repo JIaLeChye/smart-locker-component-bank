@@ -77,17 +77,17 @@
       <small>Advisory only. Off stops weight samples and weight warnings for this bay.</small>
     </form>
     <p class="badge warning" data-command-pending{% if not locker.command_pending %} hidden{% endif %}>Waiting for the controller to confirm…</p>
-    <form method="post" action="{{ locker.open_url }}" data-confirm="Open this bay from the portal? Use this when the RFID reader cannot be used."{% if not locker.command_ready %} hidden{% endif %}>
-      {{ csrf() }}<button>Open bay</button>
+    <form method="post" action="{{ locker.open_url }}" data-command-open data-confirm="Open this bay from the portal? Use this when the RFID reader cannot be used."{% if not locker.command_ready %} hidden{% endif %}>
+      {{ csrf() }}<button{% if locker.command_pending %} disabled{% endif %}>Open bay</button>
       <small>Fallback for a failed reader. Unlocks once, within one heartbeat.</small>
     </form>
-    <form method="post" action="{{ locker.tare_url }}" data-confirm="Tare the load cell with the platform empty?"{% if not locker.command_ready %} hidden{% endif %}>
-      {{ csrf() }}<button>Calibrate: tare</button>
+    <form method="post" action="{{ locker.tare_url }}" data-command-tare data-confirm="Tare the load cell with the platform empty?"{% if not locker.command_ready %} hidden{% endif %}>
+      {{ csrf() }}<button{% if locker.command_pending %} disabled{% endif %}>Calibrate: tare</button>
       <small>Step 1. Platform must be empty.</small>
     </form>
-    <form method="post" action="{{ locker.calibrate_url }}" data-confirm="Calibrate with the known mass currently on the platform?"{% if not locker.command_ready %} hidden{% endif %}>
+    <form method="post" action="{{ locker.calibrate_url }}" data-command-calibrate data-confirm="Calibrate with the known mass currently on the platform?"{% if not locker.command_ready %} hidden{% endif %}>
       {{ csrf() }}<input type="number" name="grams" min="1" max="5000" step="1" placeholder="known grams" required>
-      <button>Calibrate: apply mass</button>
+      <button{% if locker.command_pending %} disabled{% endif %}>Calibrate: apply mass</button>
       <small>Step 2. Put a known mass on the platform, then enter its weight.{% if locker.cal_factor %} Stored factor: {{ '%.4f' % locker.cal_factor }}{% endif %}</small>
     </form>
   </article>

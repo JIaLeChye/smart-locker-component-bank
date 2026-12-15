@@ -1,4 +1,4 @@
-"""Logout works from the header button (POST + CSRF) and a direct /logout visit (GET)."""
+"""Logout: the header button POSTs with CSRF; GET /logout asks for confirmation."""
 from tests.test_phase2 import csrf, setup, signed  # noqa: F401  (setup is a fixture)
 
 
@@ -11,21 +11,26 @@ def test_logout_button_post_clears_the_session(app, setup):
     assert client.get('/catalogue').status_code == 302
 
 
-def test_direct_logout_visit_logs_out_instead_of_404(app, setup):
-    client = app.test_client()
-    for path in ('/logout', '/logout/'):
-        signed(client, setup[0])
-        response = client.get(path)
-        assert response.status_code == 302 and response.location == '/login'
-        assert client.get('/catalogue').status_code == 302
-
-
-def test_logout_shows_a_confirmation_message(app, setup):
+def test_get_logout_is_a_confirmation_form_not_a_mutation(app, setup):
     client = app.test_client()
     signed(client, setup[0])
-    response = client.get('/logout', follow_redirects=True)
+    for path in ('/logout', '/logout/'):
+        response = client.get(path)
+        assert response.status_code == 200
+        assert b'<form method="post" action="/logout"' in response.data
+        assert b'name="csrf_token"' in response.data
+        # The session stays alive until the confirmation is posted.
+        assert client.get('/catalogue').status_code == 200
+
+
+def test_confirming_the_logout_form_logs_out(app, setup):
+    client = app.test_client()
+    signed(client, setup[0])
+    token = csrf(client, '/logout')
+    response = client.post('/logout', data={'csrf_token': token}, follow_redirects=True)
     assert response.status_code == 200
     assert b'You have been logged out.' in response.data
+    assert client.get('/catalogue').status_code == 302
 
 
 def test_logout_post_still_requires_csrf(app, setup):

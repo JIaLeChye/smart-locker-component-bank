@@ -2,6 +2,7 @@
 import hashlib
 import hmac
 import json
+import math
 import threading
 import time
 from uuid import UUID
@@ -148,8 +149,11 @@ def validate(payload, endpoint):
             raise ValueError()
         if 'command_ok' in payload and type(payload['command_ok']) is not bool:
             raise ValueError()
-        if 'cal_factor' in payload and (type(payload['cal_factor']) not in (int, float) or payload['cal_factor'] <= 0):
-            raise ValueError()
+        if 'cal_factor' in payload:
+            # Signed counts per gram are valid: some load-cell wirings invert the counts.
+            factor = payload['cal_factor']
+            if type(factor) not in (int, float) or not math.isfinite(factor) or factor == 0:
+                raise ValueError()
 
 
 @bp.post('/<endpoint>')
@@ -197,9 +201,11 @@ def dispatch(endpoint):
     except APIError as exc:
         result = dict(ok=False, error=dict(code=exc.code, message='Device request could not be processed', retryable=False))
         status = exc.status
-    # Controller commands are single-delivery; keep them out of the replay cache.
+    # Controller commands are single-delivery; keep them out of the replay cache so a
+    # retried status event can never re-serve an unlock long after it expired.
     replay = {key: value for key, value in result.items()
-              if key not in ('clear_fault_token', 'clear_fault_locker_id', 'staff_uids')}
+              if key not in ('clear_fault_token', 'clear_fault_locker_id', 'staff_uids',
+                             'command_token', 'command_kind', 'command_locker_id', 'command_grams')}
     db.session.add(DeviceEvent(id=identity, device_id=payload['device_id'], endpoint=endpoint,
         payload_fingerprint=fingerprint, response=replay, response_status=status))
     db.session.commit()
@@ -330,10 +336,10 @@ def process(endpoint, payload, clock):
         if uncertain:
             locker.inspection_fault = True
         elif (state == 'CLOSED' and not sessions and locker.inspection_fault
-              and not payload.get('fault') and not payload.get('halted')):
+              and payload.get('fault') is False and payload.get('halted') is False):
             # Secured with nothing outstanding: release the latch so a finished cycle
-            # does not keep the bay blocked until a staff visit. A controller that
-            # reports fault or halted cannot certify its own clearance.
+            # does not keep the bay blocked until a staff visit. Only an explicit
+            # healthy report (both flags present and false) can certify its own clearance.
             db.session.add(AuditEvent(device_id=payload['device_id'], action='LOCKER_INSPECTION_AUTO_CLEARED',
                 entity_type='locker', entity_reference=code, details={'observed': state}))
             locker.inspection_fault = False

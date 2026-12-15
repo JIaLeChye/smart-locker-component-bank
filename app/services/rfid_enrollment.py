@@ -92,7 +92,8 @@ def student_operation(user, operation, session_id=None):
         elif not active:
             try:
                 with db.session.begin_nested():
-                    active = RFIDEnrollmentSession(user_id=user.id, actor_id=user.id, locker_id=locker.id, created_at=clock,
+                    active = RFIDEnrollmentSession(user_id=user.id, actor_id=user.id, staff_managed=False,
+                                                   locker_id=locker.id, created_at=clock,
                                                    expires_at=clock + timedelta(seconds=WINDOW_SECONDS))
                     db.session.add(active)
                     db.session.flush()
@@ -144,8 +145,9 @@ def staff_operation(actor, target, operation, session_id=None):
         elif not active:
             try:
                 with db.session.begin_nested():
-                    active = RFIDEnrollmentSession(user_id=target.id, actor_id=actor.id, locker_id=locker.id,
-                                                   created_at=clock, expires_at=clock + timedelta(seconds=WINDOW_SECONDS))
+                    active = RFIDEnrollmentSession(user_id=target.id, actor_id=actor.id, staff_managed=True,
+                                                   locker_id=locker.id, created_at=clock,
+                                                   expires_at=clock + timedelta(seconds=WINDOW_SECONDS))
                     db.session.add(active)
                     db.session.flush()
                 status = 201
@@ -192,7 +194,9 @@ def capture(locker_code, raw_uid, device_id, clock):
     if readiness(locker, clock) != 'online':
         return reject('READER_UNAVAILABLE', 'The reader is no longer available. Try again when it is ready.')
     user = locked(User, session.user_id)
-    staff_managed = session.actor_id is not None and session.actor_id != user.id
+    # Explicit mode, not inferred from unequal ids: a staff member may replace their
+    # own card from Accounts, where actor_id == user_id.
+    staff_managed = bool(session.staff_managed)
     if not eligible(user) or user.role not in (Role.STUDENT, Role.STAFF):
         return reject('ACCOUNT_UNAVAILABLE', 'This account cannot register a card. Contact lab staff.')
     if user.rfid_uid and not staff_managed:
